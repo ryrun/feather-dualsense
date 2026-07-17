@@ -26,6 +26,10 @@ static bool SendDualSenseLightbar(uint8_t dev_addr, uint8_t instance,
 namespace {
 
 constexpr uint kStatusLedPin = PICO_DEFAULT_LED_PIN;
+// Includes report ID 0x01 and every byte consumed by the mapper, through the
+// second touch point at bytes 37-40. Shorter transfers must not replace the
+// last valid controller state with partial or neutral data.
+constexpr uint16_t kMinDualSenseInputReportSize = 41;
 
 struct ActiveController {
   bool active;
@@ -1415,6 +1419,9 @@ void Init() {
 void Task() {
   tuh_task();
   ArmReceiveReport();
+  // The native USB endpoint may become ready between DualSense reports. Retry
+  // pending HID state here so it does not wait for the next 1 ms input callback.
+  FlushPendingOutputs();
   FlushPendingControllerOutputs();
 }
 
@@ -1517,6 +1524,13 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
     return;
   }
   g_controller.receive_pending = false;
+
+  if (report == nullptr || len < kMinDualSenseInputReportSize) {
+    // TinyUSB can deliver a zero-length callback after a failed host transfer.
+    // Preserve the last valid controller state and immediately resume polling.
+    ArmReceiveReport();
+    return;
+  }
 
   DebugPrintReport(report, len);
 
