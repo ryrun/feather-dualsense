@@ -35,6 +35,20 @@ constexpr uint16_t kUsbPid = 0x9400;  // Stadia Controller
 #endif
 constexpr uint16_t kUsbBcd = 0x0100;
 
+#if FEATHER_STATUS_HID_ENABLE
+// Full-speed interrupt endpoint intervals are expressed in whole milliseconds.
+// Round down so polling never limits the configured status report rate, then
+// clamp to the valid descriptor range of 1-255 ms.
+constexpr uint32_t kStatusPollingIntervalUnclampedMs =
+    1000u / FEATHER_STATUS_HID_RATE_HZ;
+constexpr uint8_t kStatusPollingIntervalMs = static_cast<uint8_t>(
+    kStatusPollingIntervalUnclampedMs < 1u
+        ? 1u
+        : kStatusPollingIntervalUnclampedMs > 255u
+              ? 255u
+              : kStatusPollingIntervalUnclampedMs);
+#endif
+
 uint8_t const kDescHidKeyboard[] = {
     0x05, 0x01,                                  // Usage Page (Generic Desktop)
     0x09, 0x06,                                  // Usage (Keyboard)
@@ -295,7 +309,8 @@ uint8_t const kDescConfigKbm[] = {
 #if FEATHER_STATUS_HID_ENABLE
     TUD_HID_DESCRIPTOR(usb_layout::kItfStatusKbm, 0, HID_ITF_PROTOCOL_NONE,
                        sizeof(kDescHidStatus),
-                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE, REPORT_INTERVAL_MS),
+                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE,
+                       kStatusPollingIntervalMs),
 #endif
 };
 
@@ -311,7 +326,8 @@ uint8_t const kDescConfigGamepad[] = {
 #if FEATHER_STATUS_HID_ENABLE
     TUD_HID_DESCRIPTOR(usb_layout::kItfStatusGamepad, 0, HID_ITF_PROTOCOL_NONE,
                        sizeof(kDescHidStatus),
-                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE, REPORT_INTERVAL_MS),
+                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE,
+                       kStatusPollingIntervalMs),
 #endif
 #else
     TUD_CONFIG_DESCRIPTOR(1, usb_layout::kItfGamepadTotal, 0,
@@ -330,7 +346,8 @@ uint8_t const kDescConfigGamepad[] = {
 #if FEATHER_STATUS_HID_ENABLE
     TUD_HID_DESCRIPTOR(usb_layout::kItfStatusGamepad, 0, HID_ITF_PROTOCOL_NONE,
                        sizeof(kDescHidStatus),
-                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE, REPORT_INTERVAL_MS),
+                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE,
+                       kStatusPollingIntervalMs),
 #endif
 #endif
 };
@@ -355,7 +372,8 @@ uint8_t const kDescConfigHybrid[] = {
 #if FEATHER_STATUS_HID_ENABLE
     TUD_HID_DESCRIPTOR(usb_layout::kItfStatusHybrid, 0, HID_ITF_PROTOCOL_NONE,
                        sizeof(kDescHidStatus),
-                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE, REPORT_INTERVAL_MS),
+                       kEpnStatus, CFG_TUD_HID_EP_BUFSIZE,
+                       kStatusPollingIntervalMs),
 #endif
 };
 
