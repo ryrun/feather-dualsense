@@ -53,17 +53,23 @@ type statusReport struct {
 	Touch1         touchPoint `json:"touch1"`
 	Gyro           vector3    `json:"gyro"`
 	Accel          vector3    `json:"accel"`
-	LeanRoll       int16      `json:"leanRollCentideg"`
 	Timing         timingInfo `json:"timing"`
 }
 
 type timingInfo struct {
-	InputIntervalLast uint16 `json:"inputIntervalLastUs"`
-	InputIntervalMax  uint16 `json:"inputIntervalMaxUs"`
-	CallbackLast      uint16 `json:"callbackDurationLastUs"`
-	CallbackMax       uint16 `json:"callbackDurationMaxUs"`
-	InputLateCount    uint16 `json:"inputLateCount"`
-	StatusBusyCount   uint16 `json:"statusSendBusyCount"`
+	InputIntervalLast          uint16 `json:"inputIntervalLastUs"`
+	InputIntervalMax           uint16 `json:"inputIntervalMaxUs"`
+	CallbackMax                uint16 `json:"callbackDurationMaxUs"`
+	OutputIntervalLast         uint16 `json:"outputIntervalLastUs"`
+	OutputIntervalMax          uint16 `json:"outputIntervalMaxUs"`
+	InputToOutputLast          uint16 `json:"inputToOutputLastUs"`
+	InputToOutputMax           uint16 `json:"inputToOutputMaxUs"`
+	OutputReportsPerSecond     uint16 `json:"outputReportsPerSecond"`
+	InputLateCount             uint8  `json:"inputLateCount"`
+	OutputQueueBusyCount       uint8  `json:"outputQueueBusyCount"`
+	OutputTransferFailureCount uint8  `json:"outputTransferFailureCount"`
+	InvalidInputCount          uint8  `json:"invalidInputCount"`
+	StatusBusyCount            uint8  `json:"statusSendBusyCount"`
 }
 
 type hub struct {
@@ -251,14 +257,20 @@ func parsePayload(payload []byte) statusReport {
 			Y: int16(binary.LittleEndian.Uint16(payload[38:40])),
 			Z: int16(binary.LittleEndian.Uint16(payload[40:42])),
 		},
-		LeanRoll: int16(binary.LittleEndian.Uint16(payload[42:44])),
 		Timing: timingInfo{
-			InputIntervalLast: binary.LittleEndian.Uint16(payload[44:46]),
-			InputIntervalMax:  binary.LittleEndian.Uint16(payload[46:48]),
-			CallbackLast:      binary.LittleEndian.Uint16(payload[48:50]),
-			CallbackMax:       binary.LittleEndian.Uint16(payload[50:52]),
-			InputLateCount:    binary.LittleEndian.Uint16(payload[52:54]),
-			StatusBusyCount:   binary.LittleEndian.Uint16(payload[54:56]),
+			InputIntervalLast:          binary.LittleEndian.Uint16(payload[42:44]),
+			InputIntervalMax:           binary.LittleEndian.Uint16(payload[44:46]),
+			CallbackMax:                binary.LittleEndian.Uint16(payload[46:48]),
+			OutputIntervalLast:         binary.LittleEndian.Uint16(payload[48:50]),
+			OutputIntervalMax:          binary.LittleEndian.Uint16(payload[50:52]),
+			InputToOutputLast:          binary.LittleEndian.Uint16(payload[52:54]),
+			InputToOutputMax:           binary.LittleEndian.Uint16(payload[54:56]),
+			OutputReportsPerSecond:     binary.LittleEndian.Uint16(payload[56:58]),
+			InputLateCount:             payload[58],
+			OutputQueueBusyCount:       payload[59],
+			OutputTransferFailureCount: payload[60],
+			InvalidInputCount:          payload[61],
+			StatusBusyCount:            payload[62],
 		},
 	}
 }

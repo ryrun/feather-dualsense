@@ -107,7 +107,7 @@ All multi-byte fields are little-endian. The report payload excludes the report 
 
 | Byte | Type | Field |
 | --- | --- | --- |
-| 0 | `uint8` | Report version, currently `2` |
+| 0 | `uint8` | Report version, currently `3` |
 | 1 | `uint8` | Controller type: `0` unknown, `1` DualSense, `2` DualSense Edge |
 | 2-3 | `uint16` | Sequence counter, incremented after each accepted status report |
 | 4-11 | `uint64` | Raw controller button bitmask using the `mapping::Button` order in `src/mapping.h` |
@@ -130,14 +130,19 @@ All multi-byte fields are little-endian. The report payload excludes the report 
 | 36-37 | `int16` | Accelerometer X, raw DualSense value |
 | 38-39 | `int16` | Accelerometer Y, raw DualSense value |
 | 40-41 | `int16` | Accelerometer Z, raw DualSense value |
-| 42-43 | `int16` | Neutralized lean roll angle in centidegrees, gravity/gyro fused |
-| 44-45 | `uint16` | Last accepted DualSense input interval, microseconds |
-| 46-47 | `uint16` | Maximum accepted DualSense input interval since the last status report |
-| 48-49 | `uint16` | Last HID input callback processing duration, microseconds |
-| 50-51 | `uint16` | Maximum HID input callback processing duration since the last status report |
-| 52-53 | `uint16` | Count of accepted input intervals above 1500 us since the last status report |
-| 54-55 | `uint16` | Count of busy Status HID sends since the last successful status report |
-| 56-62 | `uint8[7]` | Reserved, currently zero |
+| 42-43 | `uint16` | Last accepted DualSense input interval, microseconds |
+| 44-45 | `uint16` | Maximum accepted DualSense input interval since the last status report |
+| 46-47 | `uint16` | Maximum HID input callback processing duration since the last status report |
+| 48-49 | `uint16` | Last completed primary gameplay output interval, microseconds |
+| 50-51 | `uint16` | Maximum completed primary gameplay output interval since the last status report |
+| 52-53 | `uint16` | Last input-callback-to-output-completion latency, microseconds |
+| 54-55 | `uint16` | Maximum input-callback-to-output-completion latency since the last status report |
+| 56-57 | `uint16` | Completed primary gameplay reports per second, updated from a one-second measurement window |
+| 58 | `uint8` | Accepted input intervals above 1500 us since the last status report |
+| 59 | `uint8` | Primary gameplay output queue-busy episodes since the last status report |
+| 60 | `uint8` | Failed primary gameplay output transfers since the last status report |
+| 61 | `uint8` | Invalid or short controller input transfers since the last status report |
+| 62 | `uint8` | Busy Status HID sends since the last successful status report |
 
 Status flags:
 
@@ -148,8 +153,10 @@ Status flags:
 | 2 | Touch point 1 active |
 | 3 | Gyro mouse armed |
 | 4 | Gyro stick armed |
+| 5 | Timed primary gameplay output is the mouse endpoint |
+| 6 | Timed primary gameplay output is the gamepad endpoint |
 
-`gyro_mouse_armed` is set while the touchpad is touched in KBM or Hybrid profile. `gyro_stick_armed` is set while the touchpad is touched in Gyro Stick profile. Gyro and accelerometer fields are raw DualSense values. `lean_roll_centideg` is the exception: it is a firmware-estimated, neutralized lean angle for testing future mapping behavior. 2D/3D rendering and any additional display conversion belong in the overlay.
+`gyro_mouse_armed` is set while the touchpad is touched in KBM or Hybrid profile. `gyro_stick_armed` is set while the touchpad is touched in Gyro Stick profile. Gyro and accelerometer fields are raw DualSense values. The primary timed output is the mouse in KBM profile and the gamepad in Gamepad, Hybrid, and Gyro Stick profiles. Output completion values come from TinyUSB's actual transfer-completion callback rather than from queue acceptance. The one-byte counters saturate at 255 within a status window and reset after a successful status report.
 
 ## Status Overlay
 
@@ -161,6 +168,7 @@ A WebHID status overlay is available at `tools/status_overlay.html`. It reads th
 - Stick tilt visualization and active-stick rings
 - Two-finger touchpad visualization with moving touch markers on the 3D touchpad surface
 - Raw report, stick, trigger, touch, gyro, accelerometer, and status flag readouts
+- Input timing, completed gameplay output rate and interval, end-to-end firmware latency, queue-busy episodes, transfer failures, and invalid-input counters
 - Configurable background and highlight colors stored in browser local storage
 - A fullscreen 3D view for OBS or streaming overlays
 - Automatic WebHID reconnect attempts after profile switches, because the board reboots and re-enumerates USB when the active profile changes

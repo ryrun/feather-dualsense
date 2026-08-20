@@ -3,6 +3,8 @@
 #include <string.h>
 #include "bsp/board_api.h"
 #include "mode.h"
+#include "pico/stdlib.h"
+#include "status_hid.h"
 #include "tusb.h"
 #include "usb_layout.h"
 
@@ -20,6 +22,8 @@ constexpr uint16_t kStadiaConfigReportSize = 32;
 uint8_t g_keyboard_instance = kNoHidInstance;
 uint8_t g_mouse_instance = kNoHidInstance;
 uint8_t g_gamepad_instance = kNoHidInstance;
+uint8_t g_timed_output_instance = kNoHidInstance;
+bool g_timed_output_busy_latched = false;
 #if FEATHER_STATUS_HID_ENABLE
 uint8_t g_status_instance = kNoHidInstance;
 #endif
@@ -57,6 +61,43 @@ uint8_t GamepadInstanceForMode(mode::Mode active_mode) {
     default:
       return kNoHidInstance;
   }
+}
+
+uint8_t TimedOutputInstanceForMode(mode::Mode active_mode) {
+  if (active_mode == mode::Mode::kKeyboardMouse) {
+    return MouseInstanceForMode(active_mode);
+  }
+  return GamepadInstanceForMode(active_mode);
+}
+
+bool SendGameplayReport(uint8_t instance, uint8_t report_id,
+                        void const* report, uint16_t len,
+                        uint32_t source_input_us) {
+  const bool timed_output = instance == g_timed_output_instance;
+  if (instance == kNoHidInstance || !tud_ready() ||
+      !tud_hid_n_ready(instance)) {
+    if (timed_output && !g_timed_output_busy_latched) {
+      g_timed_output_busy_latched = true;
+      status_hid::RecordOutputQueueBusy();
+    }
+    return false;
+  }
+
+  const bool queued = tud_hid_n_report(instance, report_id, report, len);
+  if (!timed_output) {
+    return queued;
+  }
+  if (!queued) {
+    if (!g_timed_output_busy_latched) {
+      g_timed_output_busy_latched = true;
+      status_hid::RecordOutputQueueBusy();
+    }
+    return false;
+  }
+
+  g_timed_output_busy_latched = false;
+  status_hid::RecordOutputQueued(source_input_us);
+  return true;
 }
 
 #if FEATHER_STATUS_HID_ENABLE
@@ -100,6 +141,8 @@ void Init() {
   g_keyboard_instance = KeyboardInstanceForMode(active_mode);
   g_mouse_instance = MouseInstanceForMode(active_mode);
   g_gamepad_instance = GamepadInstanceForMode(active_mode);
+  g_timed_output_instance = TimedOutputInstanceForMode(active_mode);
+  g_timed_output_busy_latched = false;
 #if FEATHER_STATUS_HID_ENABLE
   g_status_instance = StatusInstanceForMode(active_mode);
 #endif
@@ -130,37 +173,22 @@ bool HasStatus() {
 }
 #endif
 
-bool SendKeyboard(const KeyboardReport& report) {
+bool SendKeyboard(const KeyboardReport& report, uint32_t source_input_us) {
   const uint8_t instance = g_keyboard_instance;
-  if (instance == kNoHidInstance ||
-      !tud_ready() ||
-      !tud_hid_n_ready(instance)) {
-    return false;
-  }
-
-  return tud_hid_n_report(instance, kReportIdKeyboard, &report, sizeof(report));
+  return SendGameplayReport(instance, kReportIdKeyboard, &report, sizeof(report),
+                            source_input_us);
 }
 
-bool SendMouse(const MouseReport& report) {
+bool SendMouse(const MouseReport& report, uint32_t source_input_us) {
   const uint8_t instance = g_mouse_instance;
-  if (instance == kNoHidInstance ||
-      !tud_ready() ||
-      !tud_hid_n_ready(instance)) {
-    return false;
-  }
-
-  return tud_hid_n_report(instance, kReportIdMouse, &report, sizeof(report));
+  return SendGameplayReport(instance, kReportIdMouse, &report, sizeof(report),
+                            source_input_us);
 }
 
-bool SendGamepad(const GamepadReport& report) {
+bool SendGamepad(const GamepadReport& report, uint32_t source_input_us) {
   const uint8_t instance = g_gamepad_instance;
-  if (instance == kNoHidInstance ||
-      !tud_ready() ||
-      !tud_hid_n_ready(instance)) {
-    return false;
-  }
-
-  return tud_hid_n_report(instance, kReportIdGamepad, &report, sizeof(report));
+  return SendGameplayReport(instance, kReportIdGamepad, &report, sizeof(report),
+                            source_input_us);
 }
 
 #if FEATHER_STATUS_HID_ENABLE
@@ -176,7 +204,37 @@ bool SendStatus(uint8_t const* report, uint16_t len) {
 }
 #endif
 
+void OnReportComplete(uint8_t instance) {
+  if (instance == g_timed_output_instance) {
+    status_hid::RecordOutputComplete(time_us_32());
+  }
+}
+
+void OnReportFailed(uint8_t instance, hid_report_type_t report_type) {
+  if (instance == g_timed_output_instance &&
+      report_type == HID_REPORT_TYPE_INPUT) {
+    status_hid::RecordOutputTransferFailure();
+  }
+}
+
 }  // namespace device_out
+
+extern "C" void tud_hid_report_complete_cb(uint8_t instance,
+                                             uint8_t const* report,
+                                             uint16_t len) {
+  (void)report;
+  (void)len;
+  device_out::OnReportComplete(instance);
+}
+
+extern "C" void tud_hid_report_failed_cb(uint8_t instance,
+                                           hid_report_type_t report_type,
+                                           uint8_t const* report,
+                                           uint16_t xferred_bytes) {
+  (void)report;
+  (void)xferred_bytes;
+  device_out::OnReportFailed(instance, report_type);
+}
 
 extern "C" uint16_t tud_hid_get_report_cb(uint8_t instance,
                                            uint8_t report_id,

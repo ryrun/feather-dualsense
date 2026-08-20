@@ -333,38 +333,6 @@
                 text-align: center;
             }
 
-            .lean-meter {
-                position: relative;
-                width: 150px;
-                height: 10px;
-                overflow: hidden;
-                border: 1px solid #313b48;
-                border-radius: 999px;
-                background: rgba(255, 255, 255, 0.06);
-            }
-
-            .lean-meter::before {
-                content: "";
-                position: absolute;
-                left: calc(50% - 1px);
-                top: 0;
-                width: 2px;
-                height: 100%;
-                background: rgba(255, 255, 255, 0.3);
-                z-index: 1;
-            }
-
-            .lean-meter-fill {
-                position: absolute;
-                top: 0;
-                height: 100%;
-                background: var(--highlight);
-                opacity: 0.85;
-                transition:
-                    left 0.05s linear,
-                    width 0.05s linear;
-            }
-
             body.scene-expanded {
                 overflow: hidden;
             }
@@ -596,17 +564,6 @@
                         <dd id="accelY">-</dd>
                         <dt>Accel Z</dt>
                         <dd id="accelZ">-</dd>
-                        <dt>Lean Roll</dt>
-                        <dd id="leanRoll">-</dd>
-                        <dt>Lean</dt>
-                        <dd>
-                            <div class="lean-meter">
-                                <div
-                                    id="leanMeterFill"
-                                    class="lean-meter-fill"
-                                ></div>
-                            </div>
-                        </dd>
                     </dl>
                 </section>
 
@@ -647,23 +604,38 @@
                             </tr>
                             <tr>
                                 <td>Callback</td>
-                                <td id="callbackDurationLast">-</td>
+                                <td>-</td>
                                 <td id="callbackDurationMax">-</td>
-                                <td id="callbackDurationMinSession">-</td>
+                                <td>-</td>
                                 <td id="callbackDurationMaxSession">-</td>
-                                <td id="callbackDurationAvgSession">-</td>
-                                <td id="callbackDurationMedian">-</td>
+                                <td>-</td>
+                                <td>-</td>
                                 <td>-</td>
                             </tr>
                             <tr>
-                                <td>Status Busy</td>
-                                <td id="statusBusyCount">-</td>
+                                <td id="timedOutputKind">Output</td>
+                                <td id="outputIntervalLast">-</td>
+                                <td id="outputIntervalMax">-</td>
+                                <td id="outputIntervalMinSession">-</td>
+                                <td id="outputIntervalMaxSession">-</td>
+                                <td id="outputIntervalAvgSession">-</td>
+                                <td id="outputIntervalMedian">-</td>
                                 <td>-</td>
+                            </tr>
+                            <tr>
+                                <td>Input → USB</td>
+                                <td id="inputToOutputLast">-</td>
+                                <td id="inputToOutputMax">-</td>
+                                <td id="inputToOutputMinSession">-</td>
+                                <td id="inputToOutputMaxSession">-</td>
+                                <td id="inputToOutputAvgSession">-</td>
+                                <td id="inputToOutputMedian">-</td>
                                 <td>-</td>
-                                <td>-</td>
-                                <td>-</td>
-                                <td>-</td>
-                                <td id="statusBusyTotal">-</td>
+                            </tr>
+                            <tr>
+                                <td>Output Rate</td>
+                                <td id="outputReportsPerSecond">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
                             </tr>
                             <tr>
                                 <td>Late Inputs</td>
@@ -674,6 +646,30 @@
                                 <td>-</td>
                                 <td>-</td>
                                 <td id="inputLateTotal">-</td>
+                            </tr>
+                            <tr>
+                                <td>Output Busy</td>
+                                <td id="outputQueueBusyCount">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+                                <td id="outputQueueBusyTotal">-</td>
+                            </tr>
+                            <tr>
+                                <td>Output Failed</td>
+                                <td id="outputTransferFailureCount">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+                                <td id="outputTransferFailureTotal">-</td>
+                            </tr>
+                            <tr>
+                                <td>Invalid Input</td>
+                                <td id="invalidInputCount">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+                                <td id="invalidInputTotal">-</td>
+                            </tr>
+                            <tr>
+                                <td>Status Busy</td>
+                                <td id="statusBusyCount">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+                                <td id="statusBusyTotal">-</td>
                             </tr>
                         </tbody>
                     </table>
@@ -728,6 +724,8 @@
                 touch1: 1 << 2,
                 gyroMouse: 1 << 3,
                 gyroStick: 1 << 4,
+                timedOutputMouse: 1 << 5,
+                timedOutputGamepad: 1 << 6,
             };
 
             const BUTTONS = [
@@ -827,16 +825,25 @@
             function createTimingState() {
                 return {
                     inputSamples: [],
-                    callbackSamples: [],
+                    outputSamples: [],
+                    latencySamples: [],
                     inputMin: null,
                     inputMax: 0,
                     inputSum: 0,
                     inputCount: 0,
-                    callbackMin: null,
                     callbackMax: 0,
-                    callbackSum: 0,
-                    callbackCount: 0,
+                    outputMin: null,
+                    outputMax: 0,
+                    outputSum: 0,
+                    outputCount: 0,
+                    latencyMin: null,
+                    latencyMax: 0,
+                    latencySum: 0,
+                    latencyCount: 0,
                     lateTotal: 0,
+                    outputBusyTotal: 0,
+                    outputFailureTotal: 0,
+                    invalidInputTotal: 0,
                     busyTotal: 0,
                 };
             }
@@ -854,6 +861,8 @@
             const TOUCH_TRAIL_MIN_DISTANCE = 0.008;
             const TOUCH_TRAIL_MAX_OPACITY = 0.46;
             const TIMING_MEDIAN_SAMPLE_LIMIT = 600;
+            const MOUSE_IDLE_GAP_THRESHOLD_US = 5000;
+            const MOUSE_ACTIVE_LATENCY_THRESHOLD_US = 2500;
 
             const state = {
                 scene: null,
@@ -886,11 +895,7 @@
                 yawAngle: 0,
                 pitchAngle: 0,
                 rollAngle: 0,
-                leanRollTargetAngle: 0,
-                leanRollFilteredAngle: 0,
                 returnToResetRate: 0.03,
-                leanRollFilterRate: 0.35,
-                leanRollCorrectionRate: 0.01,
                 leftStickTiltMax: 0.28,
                 rightStickTiltMax: 0.28,
                 timing: createTimingState(),
@@ -1537,8 +1542,6 @@
                 state.yawAngle = 0;
                 state.pitchAngle = 0;
                 state.rollAngle = 0;
-                state.leanRollTargetAngle = 0;
-                state.leanRollFilteredAngle = 0;
                 applyPoseState();
                 updatePoseAngles();
             }
@@ -1559,27 +1562,10 @@
                     -step,
                     step,
                 );
-            }
-
-            function applyLeanRollCorrection(delta) {
-                const filterBlend = clamp(
-                    state.leanRollFilterRate * delta,
-                    0,
-                    1,
-                );
-                state.leanRollFilteredAngle +=
-                    wrapAngleDelta(
-                        state.leanRollTargetAngle -
-                            state.leanRollFilteredAngle,
-                    ) * filterBlend;
-
-                const correctionStep = state.leanRollCorrectionRate * delta;
                 state.rollAngle += clamp(
-                    wrapAngleDelta(
-                        state.leanRollFilteredAngle - state.rollAngle,
-                    ),
-                    -correctionStep,
-                    correctionStep,
+                    wrapAngleDelta(-state.rollAngle),
+                    -step,
+                    step,
                 );
             }
 
@@ -1617,7 +1603,6 @@
                 state.pitchAngle += gx * delta * scale;
                 state.rollAngle += gz * delta * scale;
                 applyPermanentReturnToReset(delta);
-                applyLeanRollCorrection(delta);
                 applyPoseState();
             }
 
@@ -1835,14 +1820,6 @@
                 dot.style.transform = `translate(${x * 42}px, ${y * 42}px)`;
             }
 
-            function setLeanMeter(valueCentideg) {
-                const normalized = clamp(valueCentideg / 4500, -1, 1);
-                const widthPercent = Math.abs(normalized) * 50;
-                ids.leanMeterFill.style.left =
-                    normalized < 0 ? `${50 - widthPercent}%` : "50%";
-                ids.leanMeterFill.style.width = `${widthPercent}%`;
-            }
-
             function addTimingSample(samples, value) {
                 if (value <= 0) return;
                 samples.push(value);
@@ -1873,16 +1850,31 @@
                     ids.inputIntervalMaxSession,
                     ids.inputIntervalAvgSession,
                     ids.inputIntervalMedian,
-                    ids.callbackDurationLast,
                     ids.callbackDurationMax,
-                    ids.callbackDurationMinSession,
                     ids.callbackDurationMaxSession,
-                    ids.callbackDurationAvgSession,
-                    ids.callbackDurationMedian,
-                    ids.statusBusyCount,
-                    ids.statusBusyTotal,
+                    ids.outputIntervalLast,
+                    ids.outputIntervalMax,
+                    ids.outputIntervalMinSession,
+                    ids.outputIntervalMaxSession,
+                    ids.outputIntervalAvgSession,
+                    ids.outputIntervalMedian,
+                    ids.inputToOutputLast,
+                    ids.inputToOutputMax,
+                    ids.inputToOutputMinSession,
+                    ids.inputToOutputMaxSession,
+                    ids.inputToOutputAvgSession,
+                    ids.inputToOutputMedian,
+                    ids.outputReportsPerSecond,
                     ids.inputLateCount,
                     ids.inputLateTotal,
+                    ids.outputQueueBusyCount,
+                    ids.outputQueueBusyTotal,
+                    ids.outputTransferFailureCount,
+                    ids.outputTransferFailureTotal,
+                    ids.invalidInputCount,
+                    ids.invalidInputTotal,
+                    ids.statusBusyCount,
+                    ids.statusBusyTotal,
                 ].forEach((el) => {
                     el.textContent = "-";
                 });
@@ -1891,10 +1883,16 @@
             function updateTimingStats({
                 inputLast,
                 inputMax,
-                callbackLast,
                 callbackMax,
+                outputLast,
+                outputMax,
+                latencyLast,
+                latencyMax,
                 lateCount,
-                busyCount,
+                outputBusyCount,
+                outputFailureCount,
+                invalidInputCount,
+                statusBusyCount,
             }) {
                 const timing = state.timing;
                 if (inputLast > 0) {
@@ -1910,21 +1908,41 @@
                     timing.inputMax = inputMax;
                 }
 
-                if (callbackLast > 0) {
-                    timing.callbackMin =
-                        timing.callbackMin == null
-                            ? callbackLast
-                            : Math.min(timing.callbackMin, callbackLast);
-                    timing.callbackSum += callbackLast;
-                    timing.callbackCount += 1;
-                    addTimingSample(timing.callbackSamples, callbackLast);
-                }
                 if (callbackMax > timing.callbackMax) {
                     timing.callbackMax = callbackMax;
                 }
 
+                if (outputLast > 0) {
+                    timing.outputMin =
+                        timing.outputMin == null
+                            ? outputLast
+                            : Math.min(timing.outputMin, outputLast);
+                    timing.outputSum += outputLast;
+                    timing.outputCount += 1;
+                    addTimingSample(timing.outputSamples, outputLast);
+                }
+                if (outputMax > timing.outputMax) {
+                    timing.outputMax = outputMax;
+                }
+
+                if (latencyLast > 0) {
+                    timing.latencyMin =
+                        timing.latencyMin == null
+                            ? latencyLast
+                            : Math.min(timing.latencyMin, latencyLast);
+                    timing.latencySum += latencyLast;
+                    timing.latencyCount += 1;
+                    addTimingSample(timing.latencySamples, latencyLast);
+                }
+                if (latencyMax > timing.latencyMax) {
+                    timing.latencyMax = latencyMax;
+                }
+
                 timing.lateTotal += lateCount;
-                timing.busyTotal += busyCount;
+                timing.outputBusyTotal += outputBusyCount;
+                timing.outputFailureTotal += outputFailureCount;
+                timing.invalidInputTotal += invalidInputCount;
+                timing.busyTotal += statusBusyCount;
 
                 ids.inputIntervalMinSession.textContent = formatTiming(
                     timing.inputMin,
@@ -1940,21 +1958,42 @@
                 ids.inputIntervalMedian.textContent = formatTiming(
                     medianTiming(timing.inputSamples),
                 );
-                ids.callbackDurationMinSession.textContent = formatTiming(
-                    timing.callbackMin,
-                );
                 ids.callbackDurationMaxSession.textContent = formatTiming(
                     timing.callbackMax,
                 );
-                ids.callbackDurationAvgSession.textContent = formatTiming(
-                    timing.callbackCount
-                        ? timing.callbackSum / timing.callbackCount
+                ids.outputIntervalMinSession.textContent = formatTiming(
+                    timing.outputMin,
+                );
+                ids.outputIntervalMaxSession.textContent = formatTiming(
+                    timing.outputMax,
+                );
+                ids.outputIntervalAvgSession.textContent = formatTiming(
+                    timing.outputCount
+                        ? timing.outputSum / timing.outputCount
                         : null,
                 );
-                ids.callbackDurationMedian.textContent = formatTiming(
-                    medianTiming(timing.callbackSamples),
+                ids.outputIntervalMedian.textContent = formatTiming(
+                    medianTiming(timing.outputSamples),
+                );
+                ids.inputToOutputMinSession.textContent = formatTiming(
+                    timing.latencyMin,
+                );
+                ids.inputToOutputMaxSession.textContent = formatTiming(
+                    timing.latencyMax,
+                );
+                ids.inputToOutputAvgSession.textContent = formatTiming(
+                    timing.latencyCount
+                        ? timing.latencySum / timing.latencyCount
+                        : null,
+                );
+                ids.inputToOutputMedian.textContent = formatTiming(
+                    medianTiming(timing.latencySamples),
                 );
                 ids.inputLateTotal.textContent = timing.lateTotal;
+                ids.outputQueueBusyTotal.textContent = timing.outputBusyTotal;
+                ids.outputTransferFailureTotal.textContent =
+                    timing.outputFailureTotal;
+                ids.invalidInputTotal.textContent = timing.invalidInputTotal;
                 ids.statusBusyTotal.textContent = timing.busyTotal;
             }
 
@@ -2001,33 +2040,52 @@
                 writeI16(payload, 36, report.accel?.x ?? 0);
                 writeI16(payload, 38, report.accel?.y ?? 0);
                 writeI16(payload, 40, report.accel?.z ?? 0);
-                writeI16(payload, 42, report.leanRollCentideg ?? 0);
                 writeU16(
                     payload,
-                    44,
+                    42,
                     report.timing?.inputIntervalLastUs ?? 0,
                 );
                 writeU16(
                     payload,
-                    46,
+                    44,
                     report.timing?.inputIntervalMaxUs ?? 0,
                 );
                 writeU16(
                     payload,
+                    46,
+                    report.timing?.callbackDurationMaxUs ?? 0,
+                );
+                writeU16(
+                    payload,
                     48,
-                    report.timing?.callbackDurationLastUs ?? 0,
+                    report.timing?.outputIntervalLastUs ?? 0,
                 );
                 writeU16(
                     payload,
                     50,
-                    report.timing?.callbackDurationMaxUs ?? 0,
+                    report.timing?.outputIntervalMaxUs ?? 0,
                 );
-                writeU16(payload, 52, report.timing?.inputLateCount ?? 0);
+                writeU16(
+                    payload,
+                    52,
+                    report.timing?.inputToOutputLastUs ?? 0,
+                );
                 writeU16(
                     payload,
                     54,
-                    report.timing?.statusSendBusyCount ?? 0,
+                    report.timing?.inputToOutputMaxUs ?? 0,
                 );
+                writeU16(
+                    payload,
+                    56,
+                    report.timing?.outputReportsPerSecond ?? 0,
+                );
+                payload[58] = report.timing?.inputLateCount ?? 0;
+                payload[59] = report.timing?.outputQueueBusyCount ?? 0;
+                payload[60] =
+                    report.timing?.outputTransferFailureCount ?? 0;
+                payload[61] = report.timing?.invalidInputCount ?? 0;
+                payload[62] = report.timing?.statusSendBusyCount ?? 0;
                 return payload;
             }
 
@@ -2041,6 +2099,13 @@
                     data.byteOffset,
                     data.byteLength,
                 );
+                const reportVersion = v.getUint8(0);
+                ids.version.textContent = reportVersion;
+                if (reportVersion !== 3) {
+                    ids.connection.textContent =
+                        `Status protocol v${reportVersion} is unsupported; flash firmware with protocol v3.`;
+                    return;
+                }
                 const flags = v.getUint16(18, true);
                 const buttonMask = v.getBigUint64(4, true);
                 const leftX = v.getUint8(12);
@@ -2054,7 +2119,6 @@
 
                 ids.reportId.textContent =
                     "0x" + reportId.toString(16).padStart(2, "0");
-                ids.version.textContent = v.getUint8(0);
                 ids.controllerType.textContent =
                     controllerTypes.get(v.getUint8(1)) ??
                     `Unknown (${v.getUint8(1)})`;
@@ -2105,36 +2169,79 @@
                 const accelX = v.getInt16(36, true);
                 const accelY = v.getInt16(38, true);
                 const accelZ = v.getInt16(40, true);
-                const leanRoll = v.getInt16(42, true);
                 ids.gyroX.textContent = gyroX;
                 ids.gyroY.textContent = gyroY;
                 ids.gyroZ.textContent = gyroZ;
                 ids.accelX.textContent = accelX;
                 ids.accelY.textContent = accelY;
                 ids.accelZ.textContent = accelZ;
-                ids.leanRoll.textContent = `${(leanRoll / 100).toFixed(2)} deg`;
-                setLeanMeter(leanRoll);
-                state.leanRollTargetAngle =
-                    THREE.MathUtils.degToRad(leanRoll / 100);
-                const inputIntervalLast = v.getUint16(44, true);
-                const inputIntervalMax = v.getUint16(46, true);
-                const callbackDurationLast = v.getUint16(48, true);
-                const callbackDurationMax = v.getUint16(50, true);
-                const inputLateCount = v.getUint16(52, true);
-                const statusBusyCount = v.getUint16(54, true);
+                const inputIntervalLast = v.getUint16(42, true);
+                const inputIntervalMax = v.getUint16(44, true);
+                const callbackDurationMax = v.getUint16(46, true);
+                const outputIntervalLast = v.getUint16(48, true);
+                const outputIntervalMax = v.getUint16(50, true);
+                const inputToOutputLast = v.getUint16(52, true);
+                const inputToOutputMax = v.getUint16(54, true);
+                const outputReportsPerSecond = v.getUint16(56, true);
+                const inputLateCount = v.getUint8(58);
+                const outputQueueBusyCount = v.getUint8(59);
+                const outputTransferFailureCount = v.getUint8(60);
+                const invalidInputCount = v.getUint8(61);
+                const statusBusyCount = v.getUint8(62);
+                const timedOutputIsMouse =
+                    (flags & FLAGS.timedOutputMouse) !== 0;
+                // Mouse reports are intentionally sparse when no whole-pixel
+                // movement, wheel delta, or button change is available. A long
+                // completion interval with normal input-to-USB latency therefore
+                // represents an idle-stream restart, not a queued USB stall.
+                const mouseIdleLast =
+                    timedOutputIsMouse &&
+                    outputIntervalLast >= MOUSE_IDLE_GAP_THRESHOLD_US &&
+                    inputToOutputLast < MOUSE_ACTIVE_LATENCY_THRESHOLD_US &&
+                    outputTransferFailureCount === 0;
+                const mouseIdleWindow =
+                    timedOutputIsMouse &&
+                    outputIntervalMax >= MOUSE_IDLE_GAP_THRESHOLD_US &&
+                    inputToOutputMax < MOUSE_ACTIVE_LATENCY_THRESHOLD_US &&
+                    outputTransferFailureCount === 0;
                 ids.inputIntervalLast.textContent = `${inputIntervalLast} us`;
                 ids.inputIntervalMax.textContent = `${inputIntervalMax} us`;
-                ids.callbackDurationLast.textContent = `${callbackDurationLast} us`;
                 ids.callbackDurationMax.textContent = `${callbackDurationMax} us`;
+                ids.outputIntervalLast.textContent = mouseIdleLast
+                    ? "idle"
+                    : `${outputIntervalLast} us`;
+                ids.outputIntervalMax.textContent = mouseIdleWindow
+                    ? "idle"
+                    : `${outputIntervalMax} us`;
+                ids.inputToOutputLast.textContent = `${inputToOutputLast} us`;
+                ids.inputToOutputMax.textContent = `${inputToOutputMax} us`;
+                ids.outputReportsPerSecond.textContent =
+                    `${outputReportsPerSecond} Hz`;
                 ids.inputLateCount.textContent = inputLateCount;
+                ids.outputQueueBusyCount.textContent = outputQueueBusyCount;
+                ids.outputTransferFailureCount.textContent =
+                    outputTransferFailureCount;
+                ids.invalidInputCount.textContent = invalidInputCount;
                 ids.statusBusyCount.textContent = statusBusyCount;
+                ids.timedOutputKind.textContent =
+                    timedOutputIsMouse
+                        ? "Output (Mouse)"
+                        : flags & FLAGS.timedOutputGamepad
+                          ? "Output (Gamepad)"
+                          : "Output";
                 updateTimingStats({
                     inputLast: inputIntervalLast,
                     inputMax: inputIntervalMax,
-                    callbackLast: callbackDurationLast,
                     callbackMax: callbackDurationMax,
+                    outputLast: mouseIdleLast ? 0 : outputIntervalLast,
+                    outputMax: mouseIdleWindow ? 0 : outputIntervalMax,
+                    latencyLast: inputToOutputLast,
+                    latencyMax: inputToOutputMax,
                     lateCount: inputLateCount,
-                    busyCount: statusBusyCount,
+                    outputBusyCount: outputQueueBusyCount,
+                    outputFailureCount: outputTransferFailureCount,
+                    invalidInputCount,
+                    statusBusyCount,
                 });
 
                 state.latestGyro.x = gyroX;

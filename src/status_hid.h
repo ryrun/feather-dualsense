@@ -6,7 +6,7 @@
 namespace status_hid {
 
 constexpr uint8_t kReportId = 0x7e;
-constexpr uint8_t kReportVersion = 2;
+constexpr uint8_t kReportVersion = 3;
 constexpr uint16_t kVendorUsagePage = 0xff42;
 constexpr uint8_t kReportSize = 63;
 constexpr uint8_t kPacketSize = 64;
@@ -28,6 +28,8 @@ enum Flags : uint16_t {
   kFlagTouch1Active = 1u << 2,
   kFlagGyroMouseActive = 1u << 3,
   kFlagGyroStickActive = 1u << 4,
+  kFlagTimedOutputMouse = 1u << 5,
+  kFlagTimedOutputGamepad = 1u << 6,
 };
 
 struct TouchPoint {
@@ -61,14 +63,19 @@ struct Report {
   int16_t accel_x;
   int16_t accel_y;
   int16_t accel_z;
-  int16_t lean_roll_centideg;
   uint16_t input_interval_last_us;
   uint16_t input_interval_max_us;
-  uint16_t callback_duration_last_us;
   uint16_t callback_duration_max_us;
-  uint16_t input_late_count;
-  uint16_t status_send_busy_count;
-  uint8_t reserved[7];
+  uint16_t output_interval_last_us;
+  uint16_t output_interval_max_us;
+  uint16_t input_to_output_last_us;
+  uint16_t input_to_output_max_us;
+  uint16_t output_reports_per_second;
+  uint8_t input_late_count;
+  uint8_t output_queue_busy_count;
+  uint8_t output_transfer_failure_count;
+  uint8_t invalid_input_count;
+  uint8_t status_send_busy_count;
 } __attribute__((packed));
 
 static_assert(sizeof(Report) == kReportSize,
@@ -84,8 +91,13 @@ void SetDisconnected();
 void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
                      const TouchPoint& touch0, const TouchPoint& touch1,
                      bool gyro_mouse_active, bool gyro_stick_active,
-                     int16_t lean_roll_centideg);
+                     bool timed_output_is_mouse);
 void RecordTiming(uint32_t callback_start_us, uint32_t callback_end_us);
+void RecordInvalidInput();
+void RecordOutputQueueBusy();
+void RecordOutputQueued(uint32_t source_input_us);
+void RecordOutputComplete(uint32_t completed_us);
+void RecordOutputTransferFailure();
 #else
 inline void Init() {}
 inline void Task() {}
@@ -93,8 +105,13 @@ inline void SetConnected(ControllerType) {}
 inline void SetDisconnected() {}
 inline void UpdateFromInput(uint8_t const*, uint16_t, uint64_t,
                             const TouchPoint&, const TouchPoint&, bool, bool,
-                            int16_t) {}
+                            bool) {}
 inline void RecordTiming(uint32_t, uint32_t) {}
+inline void RecordInvalidInput() {}
+inline void RecordOutputQueueBusy() {}
+inline void RecordOutputQueued(uint32_t) {}
+inline void RecordOutputComplete(uint32_t) {}
+inline void RecordOutputTransferFailure() {}
 #endif
 
 }  // namespace status_hid

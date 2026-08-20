@@ -11,6 +11,7 @@ namespace status_hid {
 namespace {
 
 constexpr uint32_t kReportIntervalUs = 1000000u / FEATHER_STATUS_HID_RATE_HZ;
+constexpr uint32_t kOutputRateWindowUs = 1000000u;
 constexpr uint16_t kLateInputThresholdUs = 1500;
 
 Report g_report = {};
@@ -18,10 +19,21 @@ uint32_t g_last_send_us = 0;
 uint32_t g_last_input_us = 0;
 uint16_t g_interval_last_us = 0;
 uint16_t g_interval_max_us = 0;
-uint16_t g_callback_last_us = 0;
 uint16_t g_callback_max_us = 0;
-uint16_t g_input_late_count = 0;
-uint16_t g_status_send_busy_count = 0;
+uint32_t g_last_output_complete_us = 0;
+uint32_t g_queued_source_input_us = 0;
+uint16_t g_output_interval_last_us = 0;
+uint16_t g_output_interval_max_us = 0;
+uint16_t g_input_to_output_last_us = 0;
+uint16_t g_input_to_output_max_us = 0;
+uint32_t g_output_rate_window_start_us = 0;
+uint16_t g_output_rate_window_count = 0;
+uint16_t g_output_reports_per_second = 0;
+uint8_t g_input_late_count = 0;
+uint8_t g_output_queue_busy_count = 0;
+uint8_t g_output_transfer_failure_count = 0;
+uint8_t g_invalid_input_count = 0;
+uint8_t g_status_send_busy_count = 0;
 
 int16_t ReadLe16(uint8_t const* data) {
   return static_cast<int16_t>(static_cast<uint16_t>(data[0]) |
@@ -32,6 +44,12 @@ uint16_t ClampU16(uint32_t value) {
   return value > 0xffffu ? 0xffffu : static_cast<uint16_t>(value);
 }
 
+void IncrementSaturating(uint8_t* value) {
+  if (*value != 0xffu) {
+    ++*value;
+  }
+}
+
 void ResetPayload() {
   memset(&g_report, 0, sizeof(g_report));
   g_report.version = kReportVersion;
@@ -40,18 +58,50 @@ void ResetPayload() {
 void ResetTimingWindow() {
   g_interval_max_us = 0;
   g_callback_max_us = 0;
+  g_output_interval_max_us = 0;
+  g_input_to_output_max_us = 0;
   g_input_late_count = 0;
+  g_output_queue_busy_count = 0;
+  g_output_transfer_failure_count = 0;
+  g_invalid_input_count = 0;
   g_status_send_busy_count = 0;
+}
+
+void ResetOutputTiming(uint32_t now) {
+  g_last_output_complete_us = 0;
+  g_queued_source_input_us = 0;
+  g_output_interval_last_us = 0;
+  g_input_to_output_last_us = 0;
+  g_output_rate_window_start_us = now;
+  g_output_rate_window_count = 0;
+  g_output_reports_per_second = 0;
+}
+
+void UpdateOutputRate(uint32_t now) {
+  const uint32_t elapsed = now - g_output_rate_window_start_us;
+  if (elapsed < kOutputRateWindowUs) {
+    return;
+  }
+
+  const uint32_t rate =
+      (static_cast<uint32_t>(g_output_rate_window_count) * 1000000u +
+       elapsed / 2u) /
+      elapsed;
+  g_output_reports_per_second = ClampU16(rate);
+  g_output_rate_window_count = 0;
+  g_output_rate_window_start_us = now;
 }
 
 }  // namespace
 
 void Init() {
   ResetPayload();
+  ResetOutputTiming(time_us_32());
 }
 
 void Task() {
   const uint32_t now = time_us_32();
+  UpdateOutputRate(now);
   if (static_cast<uint32_t>(now - g_last_send_us) < kReportIntervalUs) {
     return;
   }
@@ -60,42 +110,51 @@ void Task() {
   report.sequence = static_cast<uint16_t>(report.sequence + 1);
   report.input_interval_last_us = g_interval_last_us;
   report.input_interval_max_us = g_interval_max_us;
-  report.callback_duration_last_us = g_callback_last_us;
   report.callback_duration_max_us = g_callback_max_us;
+  report.output_interval_last_us = g_output_interval_last_us;
+  report.output_interval_max_us = g_output_interval_max_us;
+  report.input_to_output_last_us = g_input_to_output_last_us;
+  report.input_to_output_max_us = g_input_to_output_max_us;
+  report.output_reports_per_second = g_output_reports_per_second;
   report.input_late_count = g_input_late_count;
+  report.output_queue_busy_count = g_output_queue_busy_count;
+  report.output_transfer_failure_count = g_output_transfer_failure_count;
+  report.invalid_input_count = g_invalid_input_count;
   report.status_send_busy_count = g_status_send_busy_count;
   if (device_out::SendStatus(reinterpret_cast<uint8_t const*>(&report),
                              sizeof(report))) {
     g_report.sequence = report.sequence;
     g_last_send_us = now;
     ResetTimingWindow();
-  } else if (g_status_send_busy_count != 0xffffu) {
-    ++g_status_send_busy_count;
+  } else {
+    IncrementSaturating(&g_status_send_busy_count);
   }
 }
 
 void SetConnected(ControllerType type) {
+  const uint32_t now = time_us_32();
   ResetPayload();
   g_last_input_us = 0;
   g_interval_last_us = 0;
-  g_callback_last_us = 0;
   ResetTimingWindow();
+  ResetOutputTiming(now);
   g_report.controller_type = static_cast<uint8_t>(type);
   g_report.flags = kFlagControllerConnected;
 }
 
 void SetDisconnected() {
+  const uint32_t now = time_us_32();
   ResetPayload();
   g_last_input_us = 0;
   g_interval_last_us = 0;
-  g_callback_last_us = 0;
   ResetTimingWindow();
+  ResetOutputTiming(now);
 }
 
 void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
                      const TouchPoint& touch0, const TouchPoint& touch1,
                      bool gyro_mouse_active, bool gyro_stick_active,
-                     int16_t lean_roll_centideg) {
+                     bool timed_output_is_mouse) {
   if (len == 0) {
     return;
   }
@@ -125,6 +184,8 @@ void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
   if (gyro_stick_active) {
     flags |= kFlagGyroStickActive;
   }
+  flags |= timed_output_is_mouse ? kFlagTimedOutputMouse
+                                 : kFlagTimedOutputGamepad;
   g_report.flags = flags;
 
   g_report.touch0_id = touch0.id;
@@ -148,7 +209,6 @@ void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
     g_report.accel_y = ReadLe16(&report[report_base + kAccelOffset + 2]);
     g_report.accel_z = ReadLe16(&report[report_base + kAccelOffset + 4]);
   }
-  g_report.lean_roll_centideg = lean_roll_centideg;
 }
 
 void RecordTiming(uint32_t callback_start_us, uint32_t callback_end_us) {
@@ -159,18 +219,60 @@ void RecordTiming(uint32_t callback_start_us, uint32_t callback_end_us) {
     if (interval > g_interval_max_us) {
       g_interval_max_us = interval;
     }
-    if (interval > kLateInputThresholdUs && g_input_late_count != 0xffffu) {
-      ++g_input_late_count;
+    if (interval > kLateInputThresholdUs) {
+      IncrementSaturating(&g_input_late_count);
     }
   }
   g_last_input_us = callback_start_us;
 
   const uint16_t duration =
       ClampU16(static_cast<uint32_t>(callback_end_us - callback_start_us));
-  g_callback_last_us = duration;
   if (duration > g_callback_max_us) {
     g_callback_max_us = duration;
   }
+}
+
+void RecordInvalidInput() {
+  IncrementSaturating(&g_invalid_input_count);
+}
+
+void RecordOutputQueueBusy() {
+  IncrementSaturating(&g_output_queue_busy_count);
+}
+
+void RecordOutputQueued(uint32_t source_input_us) {
+  g_queued_source_input_us = source_input_us;
+}
+
+void RecordOutputComplete(uint32_t completed_us) {
+  if (g_last_output_complete_us != 0) {
+    const uint16_t interval =
+        ClampU16(static_cast<uint32_t>(completed_us - g_last_output_complete_us));
+    g_output_interval_last_us = interval;
+    if (interval > g_output_interval_max_us) {
+      g_output_interval_max_us = interval;
+    }
+  }
+  g_last_output_complete_us = completed_us;
+
+  if (g_queued_source_input_us != 0) {
+    const uint16_t latency = ClampU16(
+        static_cast<uint32_t>(completed_us - g_queued_source_input_us));
+    g_input_to_output_last_us = latency;
+    if (latency > g_input_to_output_max_us) {
+      g_input_to_output_max_us = latency;
+    }
+  }
+  g_queued_source_input_us = 0;
+
+  if (g_output_rate_window_count != 0xffffu) {
+    ++g_output_rate_window_count;
+  }
+}
+
+void RecordOutputTransferFailure() {
+  g_queued_source_input_us = 0;
+  IncrementSaturating(&g_output_transfer_failure_count);
 }
 
 }  // namespace status_hid

@@ -81,9 +81,9 @@ bool HasGamepad();
 #if FEATHER_STATUS_HID_ENABLE
 bool HasStatus();
 #endif
-bool SendKeyboard(const KeyboardReport& report);
-bool SendMouse(const MouseReport& report);
-bool SendGamepad(const GamepadReport& report);
+bool SendKeyboard(const KeyboardReport& report, uint32_t source_input_us = 0);
+bool SendMouse(const MouseReport& report, uint32_t source_input_us = 0);
+bool SendGamepad(const GamepadReport& report, uint32_t source_input_us = 0);
 #if FEATHER_STATUS_HID_ENABLE
 bool SendStatus(uint8_t const* report, uint16_t len);
 #endif
