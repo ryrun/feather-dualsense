@@ -107,7 +107,12 @@ func (h *hub) publish(message []byte) {
 		select {
 		case ch <- message:
 		default:
-			<-ch
+			// The receiver may have drained the channel since the failed send.
+			select {
+			case <-ch:
+			default:
+			}
+			// Publishers are serialized by mu, so at least one slot is free.
 			ch <- message
 		}
 	}

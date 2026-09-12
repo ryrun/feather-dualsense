@@ -84,6 +84,15 @@ struct ActiveController {
 
 ActiveController g_controller = {};
 
+// Keep releases separate from controller state so they survive both unmount
+// callback orderings and a new controller connecting while USB is still busy.
+struct PendingNeutralReports {
+  bool keyboard;
+  bool mouse;
+  bool gamepad;
+};
+PendingNeutralReports g_pending_neutral = {};
+
 struct TouchPoint {
   bool active;
   uint8_t id;
@@ -176,6 +185,14 @@ device_out::GamepadReport NeutralGamepadReport() {
   return gp;
 }
 
+void DisconnectController() {
+  ClearHidState();
+  g_pending_neutral.keyboard = device_out::HasKeyboard();
+  g_pending_neutral.mouse = device_out::HasMouse();
+  g_pending_neutral.gamepad = device_out::HasGamepad();
+  status_hid::SetDisconnected();
+}
+
 void QueueKeyboardMouseClear() {
   memset(&g_controller.keyboard, 0, sizeof(g_controller.keyboard));
   memset(&g_controller.mouse, 0, sizeof(g_controller.mouse));
@@ -236,14 +253,27 @@ void FlushPendingControllerOutputs() {
 }
 
 void FlushPendingOutputs() {
-  if (g_controller.keyboard_pending &&
+  if (g_pending_neutral.keyboard &&
+      device_out::SendKeyboard(device_out::KeyboardReport{})) {
+    g_pending_neutral.keyboard = false;
+  }
+  if (g_pending_neutral.mouse &&
+      device_out::SendMouse(device_out::MouseReport{})) {
+    g_pending_neutral.mouse = false;
+  }
+  if (g_pending_neutral.gamepad &&
+      device_out::SendGamepad(NeutralGamepadReport())) {
+    g_pending_neutral.gamepad = false;
+  }
+
+  if (!g_pending_neutral.keyboard && g_controller.keyboard_pending &&
       device_out::SendKeyboard(g_controller.keyboard,
                                g_controller.keyboard_source_input_us)) {
     g_controller.keyboard_pending = false;
     g_controller.keyboard_source_input_us = 0;
   }
 
-  if (g_controller.mouse_pending &&
+  if (!g_pending_neutral.mouse && g_controller.mouse_pending &&
       device_out::SendMouse(g_controller.mouse,
                             g_controller.mouse_source_input_us)) {
     g_controller.mouse_pending = false;
@@ -254,7 +284,7 @@ void FlushPendingOutputs() {
     g_controller.mouse.pan = 0;
   }
 
-  if (g_controller.gamepad_pending &&
+  if (!g_pending_neutral.gamepad && g_controller.gamepad_pending &&
       device_out::SendGamepad(g_controller.gamepad,
                               g_controller.gamepad_source_input_us)) {
     g_controller.gamepad_pending = false;
@@ -394,7 +424,7 @@ int16_t ConsumeMouseDelta(int32_t delta_q16, int32_t* remainder_q16) {
   const int32_t accumulated_q16 = *remainder_q16 + delta_q16;
   const int32_t whole = accumulated_q16 / (1 << 16);
   const int16_t clamped = ClampI16(whole);
-  *remainder_q16 = accumulated_q16 - (static_cast<int32_t>(clamped) << 16);
+  *remainder_q16 = accumulated_q16 - static_cast<int32_t>(clamped) * 65536;
   return clamped;
 }
 
@@ -642,11 +672,11 @@ bool ParseGyroRightStick(uint8_t const* report, uint16_t len,
       Abs32(corrected_y) < kRestThreshold &&
       Abs32(corrected_z) < kRestThreshold) {
     g_controller.gyro_bias_x_q8 +=
-        ((static_cast<int32_t>(gyro_for_x) << 8) - g_controller.gyro_bias_x_q8) / 400;
+        (static_cast<int32_t>(gyro_for_x) * 256 - g_controller.gyro_bias_x_q8) / 400;
     g_controller.gyro_bias_y_q8 +=
-        ((static_cast<int32_t>(gyro_for_y) << 8) - g_controller.gyro_bias_y_q8) / 400;
+        (static_cast<int32_t>(gyro_for_y) * 256 - g_controller.gyro_bias_y_q8) / 400;
     g_controller.gyro_bias_z_q8 +=
-        ((static_cast<int32_t>(gyro_raw_z) << 8) - g_controller.gyro_bias_z_q8) / 400;
+        (static_cast<int32_t>(gyro_raw_z) * 256 - g_controller.gyro_bias_z_q8) / 400;
   }
 
   if (!touching) {
@@ -731,11 +761,11 @@ bool ParseGyroMouse(uint8_t const* report, uint16_t len, const TouchState& touch
       Abs32(corrected_y) < kRestThreshold &&
       Abs32(corrected_z) < kRestThreshold) {
     g_controller.gyro_bias_x_q8 +=
-        ((static_cast<int32_t>(gyro_for_x) << 8) - g_controller.gyro_bias_x_q8) / 400;
+        (static_cast<int32_t>(gyro_for_x) * 256 - g_controller.gyro_bias_x_q8) / 400;
     g_controller.gyro_bias_y_q8 +=
-        ((static_cast<int32_t>(gyro_for_y) << 8) - g_controller.gyro_bias_y_q8) / 400;
+        (static_cast<int32_t>(gyro_for_y) * 256 - g_controller.gyro_bias_y_q8) / 400;
     g_controller.gyro_bias_z_q8 +=
-        ((static_cast<int32_t>(gyro_raw_z) << 8) - g_controller.gyro_bias_z_q8) / 400;
+        (static_cast<int32_t>(gyro_raw_z) * 256 - g_controller.gyro_bias_z_q8) / 400;
   }
 
   if (!touching) {
@@ -1300,8 +1330,11 @@ extern "C" void tuh_mount_cb(uint8_t dev_addr) {
 extern "C" void tuh_umount_cb(uint8_t dev_addr) {
   if (g_controller.allowed_device_mounted &&
       g_controller.allowed_dev_addr == dev_addr) {
-    ResetState();
-    status_hid::SetDisconnected();
+    if (g_controller.active) {
+      DisconnectController();
+    }
+    g_controller.allowed_device_mounted = false;
+    g_controller.allowed_dev_addr = 0;
     SetControllerLed(false);
   }
 }
@@ -1310,19 +1343,7 @@ extern "C" void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance) {
   if (g_controller.active &&
       g_controller.dev_addr == dev_addr &&
       g_controller.instance == instance) {
-    if (device_out::HasGamepad()) {
-      device_out::SendGamepad(NeutralGamepadReport());
-    }
-    if (device_out::HasKeyboard()) {
-      device_out::KeyboardReport empty_keyboard = {};
-      device_out::SendKeyboard(empty_keyboard);
-    }
-    if (device_out::HasMouse()) {
-      device_out::MouseReport empty_mouse = {};
-      device_out::SendMouse(empty_mouse);
-    }
-    ClearHidState();
-    status_hid::SetDisconnected();
+    DisconnectController();
   }
 }
 
@@ -1425,7 +1446,7 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
     }
     g_controller.keyboard_pending = true;
   }
-  if (g_controller.keyboard_pending &&
+  if (!g_pending_neutral.keyboard && g_controller.keyboard_pending &&
       device_out::SendKeyboard(g_controller.keyboard,
                                g_controller.keyboard_source_input_us)) {
     g_controller.keyboard_pending = false;
@@ -1463,7 +1484,7 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
     }
     g_controller.mouse_pending = true;
   }
-  if (g_controller.mouse_pending &&
+  if (!g_pending_neutral.mouse && g_controller.mouse_pending &&
       device_out::SendMouse(g_controller.mouse,
                             g_controller.mouse_source_input_us)) {
     g_controller.mouse_pending = false;

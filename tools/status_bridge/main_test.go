@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/binary"
+	"runtime"
 	"testing"
+	"time"
 )
 
 func TestParsePayloadVersion3Timing(t *testing.T) {
@@ -45,6 +47,55 @@ func TestParsePayloadVersion3Timing(t *testing.T) {
 	}
 	if report.Timing != want {
 		t.Fatalf("unexpected timing payload: got %+v, want %+v", report.Timing, want)
+	}
+}
+
+func TestHubKeepsLatestReportWhenSubscriberIsFull(t *testing.T) {
+	h := newHub()
+	ch := h.add()
+	defer h.remove(ch)
+	for i := byte(0); i < 20; i++ {
+		h.publish([]byte{i})
+	}
+	for want := byte(12); want < 20; want++ {
+		select {
+		case message := <-ch:
+			if len(message) != 1 || message[0] != want {
+				t.Fatalf("got %v, want report %d", message, want)
+			}
+		default:
+			t.Fatalf("missing report %d", want)
+		}
+	}
+}
+
+func TestHubPublishWithConcurrentReceiver(t *testing.T) {
+	previous := runtime.GOMAXPROCS(4)
+	defer runtime.GOMAXPROCS(previous)
+	h := newHub()
+	ch := h.add()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-ch:
+			case <-stop:
+				return
+			}
+		}
+	}()
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 200000; i++ {
+			h.publish([]byte{1})
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("publisher blocked while the subscriber was draining reports")
 	}
 }
 
