@@ -169,9 +169,9 @@ The overlay skips repeated last values in empty timing windows and clears live c
 
 A WebHID status overlay is available at `tools/status_overlay.html`. It reads the vendor-defined Status HID report directly from the browser and visualizes the controller state without any native helper process. The overlay currently provides:
 
-- A live 3D DualSense Edge view based on a local `tools/dualsenseende.obj` model
+- A live 3D controller built directly in `tools/status_overlay.html` with Three.js
 - Controller pose visualization from raw gyro data, with a very slow permanent return-to-center correction
-- Button highlighting for named OBJ parts, including fallback-rendered Fn and rear paddle buttons when those parts are not present in the OBJ
+- Button highlighting for the face buttons, D-pad, shoulders, triggers, stick clicks, Fn buttons, rear paddles and system controls
 - Stick tilt visualization and active-stick rings
 - Two-finger touchpad visualization with moving touch markers on the 3D touchpad surface
 - Raw report, stick, trigger, touch, gyro, accelerometer, and status flag readouts
@@ -180,9 +180,7 @@ A WebHID status overlay is available at `tools/status_overlay.html`. It reads th
 - A fullscreen 3D view for OBS or streaming overlays
 - Automatic WebHID reconnect attempts after profile switches, because the board reboots and re-enumerates USB when the active profile changes
 
-Serve the repository through a local web server before opening the page, because the overlay uses ES module imports for Three.js:
-
-The DualSense Edge OBJ model is not included in this repository. Place a local model at `tools/dualsenseende.obj` if you want the 3D controller view; the status readouts still work without committing that local asset.
+No separate model or texture files are needed. The page loads Three.js from jsDelivr, so it still needs network access on first use. Serve the repository through a local web server:
 
 ```sh
 python3 -m http.server 8000
@@ -207,7 +205,7 @@ http://127.0.0.1:8765/tools/status_overlay.html?input=sse
 
 The SSE overlay starts in fullscreen 3D mode and uses a transparent background for OBS. Override the default red highlight color with a `highlight` query parameter, for example `?input=sse&highlight=00ff00`.
 
-For safety, the bridge only serves `status_overlay.html`, `dualsenseende.obj`, and the `/events` SSE endpoint. Chrome/WebHID usage remains unchanged when the `input=sse` query parameter is not used.
+The bridge only serves `status_overlay.html` and the `/events` SSE endpoint. Chrome/WebHID usage remains unchanged when the `input=sse` query parameter is not used.
 
 The bridge uses a native non-exclusive IOKit HID reader on macOS. Windows and Linux builds use HIDAPI and select the Status HID interface by vendor usage when available, with known DualPakka status interface numbers as a fallback. On Linux, HID access may require udev permissions depending on the distribution.
 

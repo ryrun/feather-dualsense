@@ -112,7 +112,7 @@ For latency checks, use a Release build and keep UART debug disabled.
 
 ## Status Overlay Test
 
-The minimal WebHID status viewer is `tools/status_overlay.html`. Serve the repository locally and open the page in a Chromium-based browser:
+The WebHID status viewer includes the controller geometry in `tools/status_overlay.html`. It loads Three.js from jsDelivr and needs no external model files. Serve the repository locally and open the page in a Chromium-based browser:
 
 ```sh
 python3 -m http.server 8000
@@ -137,7 +137,7 @@ http://127.0.0.1:8765/tools/status_overlay.html?input=sse
 
 The SSE overlay starts in fullscreen 3D mode with a transparent OBS background. Add `highlight=00ff00` or another six-digit hex color to override the default red highlight color.
 
-The bridge only serves `status_overlay.html`, `dualsenseende.obj`, and the `/events` SSE endpoint. Build a standalone bridge binary with:
+The bridge only serves `status_overlay.html` and the `/events` SSE endpoint. Build a standalone bridge binary with:
 
 ```sh
 cd tools/status_bridge

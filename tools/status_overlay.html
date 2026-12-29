@@ -703,12 +703,9 @@
         </script>
         <script type="module">
             import * as THREE from "three";
-            import { OBJLoader } from "https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/OBJLoader.js";
-
             const REPORT_ID = 0x7e;
             const STATUS_USAGE_PAGE = 0xff42;
             const STATUS_USAGE = 0x01;
-            const MODEL_URL = `./dualsenseende.obj?${Math.random().toString(36).slice(2)}`;
             const COLOR_STORAGE_KEY = "dualpakka-status-overlay-colors";
             const RECONNECT_INTERVAL_MS = 2000;
             const QUERY = new URLSearchParams(window.location.search);
@@ -740,94 +737,61 @@
             };
 
             const BUTTONS = [
-                { bit: 0, id: "square", label: "Square", model: "Square" },
-                { bit: 1, id: "cross", label: "Cross", model: "Cross" },
-                { bit: 2, id: "circle", label: "Circle", model: "Circle" },
+                { bit: 0, id: "square", label: "Square" },
+                { bit: 1, id: "cross", label: "Cross" },
+                { bit: 2, id: "circle", label: "Circle" },
                 {
                     bit: 3,
                     id: "triangle",
                     label: "Triangle",
-                    model: "Triangle",
                 },
-                { bit: 4, id: "l1", label: "L1", model: "L1" },
-                { bit: 5, id: "r1", label: "R1", model: "R1" },
-                { bit: 6, id: "l2Button", label: "L2", model: "L2" },
-                { bit: 7, id: "r2Button", label: "R2", model: "R2" },
-                { bit: 8, id: "create", label: "Create", model: "Create" },
-                { bit: 9, id: "options", label: "Options", model: "Options" },
-                { bit: 10, id: "l3", label: "L3", model: "Left_Stick" },
-                { bit: 11, id: "r3", label: "R3", model: "Right_Stick" },
-                { bit: 12, id: "touchpad", label: "Touchpad", model: "TouchPad" },
-                { bit: 13, id: "ps", label: "PS", model: "PS" },
-                { bit: 14, id: "mute", label: "Mute", model: "Mute" },
+                { bit: 4, id: "l1", label: "L1" },
+                { bit: 5, id: "r1", label: "R1" },
+                { bit: 6, id: "l2Button", label: "L2" },
+                { bit: 7, id: "r2Button", label: "R2" },
+                { bit: 8, id: "create", label: "Create" },
+                { bit: 9, id: "options", label: "Options" },
+                { bit: 10, id: "l3", label: "L3" },
+                { bit: 11, id: "r3", label: "R3" },
+                { bit: 12, id: "touchpad", label: "Touchpad" },
+                { bit: 13, id: "ps", label: "PS" },
+                { bit: 14, id: "mute", label: "Mute" },
                 {
                     bit: 15,
                     id: "leftPaddle",
                     label: "Left Paddle",
-                    model: "Left_Paddle",
                 },
                 {
                     bit: 16,
                     id: "rightPaddle",
                     label: "Right Paddle",
-                    model: "Right_Paddle",
                 },
-                { bit: 17, id: "dpadUp", label: "D-Pad Up", model: "Dpad_Up" },
+                { bit: 17, id: "dpadUp", label: "D-Pad Up" },
                 {
                     bit: 18,
                     id: "dpadRight",
                     label: "D-Pad Right",
-                    model: "Dpad_Right",
                 },
                 {
                     bit: 19,
                     id: "dpadDown",
                     label: "D-Pad Down",
-                    model: "Dpad_Down",
                 },
                 {
                     bit: 20,
                     id: "dpadLeft",
                     label: "D-Pad Left",
-                    model: "Dpad_Left",
                 },
-                { bit: 35, id: "fn1", label: "Fn1", model: "Fn1" },
-                { bit: 36, id: "fn2", label: "Fn2", model: "Fn2" },
+                { bit: 35, id: "fn1", label: "Fn1" },
+                { bit: 36, id: "fn2", label: "Fn2" },
             ];
 
-            const MODEL_BODY_COLOR = "#f7f7f2";
-            const MODEL_CONTROL_COLOR = "#3a3a3a";
-            const MODEL_SHOULDER_COLOR = "#868686";
-            const MODEL_INNER_COLOR = "#000000";
-
-            const ELEMENT_COLORS = {
-                "defaultMaterial.001": MODEL_INNER_COLOR,
-                Cross: MODEL_BODY_COLOR,
-                Circle: MODEL_BODY_COLOR,
-                Square: MODEL_BODY_COLOR,
-                Triangle: MODEL_BODY_COLOR,
-                Dpad_Up: MODEL_BODY_COLOR,
-                Dpad_Right: MODEL_BODY_COLOR,
-                Dpad_Down: MODEL_BODY_COLOR,
-                Dpad_Left: MODEL_BODY_COLOR,
-                Create: MODEL_BODY_COLOR,
-                Options: MODEL_BODY_COLOR,
-                TouchPad: MODEL_BODY_COLOR,
-                L1: MODEL_SHOULDER_COLOR,
-                L2: MODEL_CONTROL_COLOR,
-                R1: MODEL_SHOULDER_COLOR,
-                R2: MODEL_CONTROL_COLOR,
-                PS: MODEL_CONTROL_COLOR,
-                Mute: MODEL_CONTROL_COLOR,
-                Left_Stick: MODEL_CONTROL_COLOR,
-                Right_Stick: MODEL_CONTROL_COLOR,
-                BottomCover: MODEL_CONTROL_COLOR,
-                InnerCover: MODEL_INNER_COLOR,
-                Fn1: MODEL_SHOULDER_COLOR,
-                Fn2: MODEL_SHOULDER_COLOR,
-                Left_Paddle: MODEL_SHOULDER_COLOR,
-                Right_Paddle: MODEL_SHOULDER_COLOR,
-            };
+            const SHELL = "#f4f5f8";
+            const GRAPHITE = "#272a32";
+            const RUBBER = "#393d47";
+            const SEAM = "#11141d";
+            const SILVER = "#989faa";
+            const LIGHT_BAR = "#68bcff";
 
             const ids = Object.fromEntries(
                 [...document.querySelectorAll("[id]")].map((el) => [el.id, el]),
@@ -889,7 +853,6 @@
                 camera: null,
                 renderer: null,
                 controllerGroup: null,
-                modelGroup: null,
                 sceneButtons: new Map(),
                 sceneStickPivots: new Map(),
                 sceneStickRings: new Map(),
@@ -912,8 +875,6 @@
                 pitchAngle: 0,
                 rollAngle: 0,
                 returnToResetRate: 0.03,
-                leftStickTiltMax: 0.28,
-                rightStickTiltMax: 0.28,
                 timing: createTimingState(),
                 animationFrameId: null,
                 sceneExpanded: false,
@@ -948,7 +909,7 @@
                 textureCanvas.width = 96;
                 textureCanvas.height = 96;
                 const ctx = textureCanvas.getContext("2d");
-                ctx.fillStyle = MODEL_BODY_COLOR;
+                ctx.fillStyle = "#fff";
                 ctx.fillRect(0, 0, textureCanvas.width, textureCanvas.height);
                 ctx.strokeStyle = "rgba(160, 160, 160, 0.34)";
                 ctx.lineWidth = 1;
@@ -961,36 +922,22 @@
                 const map = new THREE.CanvasTexture(textureCanvas);
                 map.wrapS = THREE.RepeatWrapping;
                 map.wrapT = THREE.RepeatWrapping;
-                map.repeat.set(6, 3);
+                map.repeat.set(2, 2);
                 map.colorSpace = THREE.SRGBColorSpace;
 
                 return new THREE.MeshStandardMaterial({
-                    color: MODEL_BODY_COLOR,
+                    color: SHELL,
                     map,
                     roughness: 0.98,
                     metalness: 0.02,
                 });
             }
 
-            function createTouchPointMeshes(touchPadMesh) {
-                if (!touchPadMesh.geometry) return;
-                touchPadMesh.geometry.computeBoundingBox();
-                const bounds = touchPadMesh.geometry.boundingBox;
-                if (!bounds) return;
-                touchPadMesh.updateMatrix();
-                const min = bounds.min
-                    .clone()
-                    .applyMatrix4(touchPadMesh.matrix);
-                const max = bounds.max
-                    .clone()
-                    .applyMatrix4(touchPadMesh.matrix);
-
-                const size = new THREE.Vector3();
-                new THREE.Box3().setFromPoints([min, max]).getSize(size);
-                const radius = Math.max(Math.min(size.x, size.y) * 0.14, 0.006);
-                const z = Math.min(min.z, max.z) - 0.006;
-                const parent = touchPadMesh.parent;
-                if (!parent) return;
+            function createTouchPointMeshes(parent) {
+                parent.geometry.computeBoundingBox();
+                const { min, max } = parent.geometry.boundingBox;
+                const radius = (max.y - min.y) * 0.095;
+                const z = max.z + 0.012;
 
                 state.touchPointMeshes = [0, 1].map((index) => {
                     const point = new THREE.Mesh(
@@ -1044,25 +991,16 @@
                 state.touchTrailSamples = [[], []];
                 state.touchTrailLastPositions = [null, null];
 
-                parent.userData.touchBounds = new THREE.Box3().setFromPoints([
-                    min,
-                    max,
-                ]);
+                parent.userData.touchBounds = parent.geometry.boundingBox;
             }
 
             function getTouchPointPosition(touch, bounds) {
-                const width = bounds.max.x - bounds.min.x;
-                const height = bounds.max.y - bounds.min.y;
-                const paddingX = width * 0.08;
-                const paddingTop = height * 0.26;
-                const paddingBottom = 0;
-                const minX = bounds.min.x + paddingX;
-                const maxX = bounds.max.x - paddingX;
-                const minY = bounds.min.y + paddingBottom;
-                const maxY = bounds.max.y - paddingTop;
+                const u = clamp(touch.x / 1919, 0, 1);
+                const v = clamp(touch.y / 1079, 0, 1);
+                // The pad tapers towards the sticks. Leave room for the markers.
                 return {
-                    x: maxX - clamp(touch.x / 1919, 0, 1) * (maxX - minX),
-                    y: maxY - clamp(touch.y / 1079, 0, 1) * (maxY - minY),
+                    x: (u - 0.5) * (bounds.max.x - bounds.min.x) * (0.90 - 0.14 * v),
+                    y: THREE.MathUtils.lerp(bounds.max.y, bounds.min.y, 0.1 + 0.8 * v),
                 };
             }
 
@@ -1264,150 +1202,229 @@
                 }
             }
 
-            function materialColorForName(name) {
-                return ELEMENT_COLORS[name] || MODEL_BODY_COLOR;
+            // Controller-local coordinates: X right, Y up, Z towards the player.
+            // Only interactive parts have individual materials; trim can share them.
+            function part(parent, geometry, material, x = 0, y = 0, z = 0) {
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.position.set(x, y, z);
+                parent.add(mesh);
+                return mesh;
             }
 
-            function fitModelToScene(model) {
-                const bounds = new THREE.Box3().setFromObject(model);
-                const size = new THREE.Vector3();
-                const center = new THREE.Vector3();
-                bounds.getSize(size);
-                bounds.getCenter(center);
-                model.position.sub(center);
-                const maxDim = Math.max(size.x, size.y, size.z) || 1;
-                model.scale.setScalar(7.2 / maxDim);
+            function control(parent, id, geometry, color, x, y, z) {
+                const material = id === "touchpad" ? makeTouchPadMaterial() : makeMaterial(color);
+                const mesh = part(parent, geometry, material, x, y, z);
+                mesh.name = id;
+                mesh.userData.baseColor = color;
+                state.sceneButtons.set(id, mesh);
+                return mesh;
+            }
+
+            function bevel(shape, depth, radius) {
+                return new THREE.ExtrudeGeometry(shape, {
+                    depth, bevelThickness: radius, bevelSize: radius,
+                    bevelSegments: 5, curveSegments: 12,
+                });
+            }
+
+            function pill(width, height, depth, edge) {
+                const x = width / 2 - edge;
+                const y = height / 2 - edge;
+                const r = Math.min(x, y) * 0.88;
+                const outline = new THREE.Shape();
+                outline.moveTo(x, y - r);
+                outline.quadraticCurveTo(x, y, x - r, y);
+                outline.lineTo(-x + r, y);
+                outline.quadraticCurveTo(-x, y, -x, y - r);
+                outline.lineTo(-x, -y + r);
+                outline.quadraticCurveTo(-x, -y, -x + r, -y);
+                outline.lineTo(x - r, -y);
+                outline.quadraticCurveTo(x, -y, x, -y + r);
+                return bevel(outline, depth, edge);
+            }
+
+            // Revolve a radius/height profile around the local Z axis.
+            function turned(profile) {
+                const points = profile.map(([r, z]) => new THREE.Vector2(r, z));
+                return new THREE.LatheGeometry(points, 48).rotateX(Math.PI / 2);
+            }
+
+            function shellGeometry() {
+                const outline = new THREE.Shape();
+                outline.moveTo(-2.16, 1.76);
+                outline.bezierCurveTo(-1.5, 1.95, 1.5, 1.95, 2.16, 1.76);
+                outline.bezierCurveTo(3.2, 1.58, 3.19, 0.43, 3.26, -0.8);
+                outline.lineTo(3.22, -2.13);
+                outline.quadraticCurveTo(3.05, -2.68, 2.72, -2.06);
+                outline.lineTo(2.16, -1.05);
+                outline.quadraticCurveTo(1.98, -0.81, 1.66, -0.84);
+                outline.lineTo(-1.66, -0.84);
+                outline.quadraticCurveTo(-1.98, -0.81, -2.16, -1.05);
+                outline.lineTo(-2.72, -2.06);
+                outline.quadraticCurveTo(-3.05, -2.68, -3.22, -2.13);
+                outline.lineTo(-3.26, -0.8);
+                outline.bezierCurveTo(-3.19, 0.43, -3.2, 1.58, -2.16, 1.76);
+                return bevel(outline, 0.51, 0.23);
+            }
+
+            function gripGeometry() {
+                const outline = new THREE.Shape();
+                outline.moveTo(1.74, 1.92);
+                outline.bezierCurveTo(2.25, 1.98, 2.81, 1.88, 2.99, 1.52);
+                outline.bezierCurveTo(3.59, 0.36, 3.82, -1.53, 3.48, -2.38);
+                outline.bezierCurveTo(3.39, -2.59, 3.07, -2.62, 3.01, -2.32);
+                outline.bezierCurveTo(2.82, -1.45, 2.34, -0.24, 1.66, 0.46);
+                outline.bezierCurveTo(1.47, 0.67, 1.62, 1.63, 1.74, 1.92);
+                const geometry = bevel(outline, 0.59, 0.119);
+                // Sweep the grip tips back and soften the outer shoulders.
+                const p = geometry.attributes.position;
+                for (let i = 0; i < p.count; i++) {
+                    const tip = Math.max(0, -p.getY(i));
+                    const rim = Math.max(0, p.getX(i) - 2.6);
+                    p.setZ(i, p.getZ(i) - 0.072 * tip ** 2 - 0.078 * rim ** 2);
+                }
+                geometry.computeVertexNormals();
+                return geometry;
+            }
+
+            function buildController(parent) {
+                const model = new THREE.Group();
                 model.rotation.x = -Math.PI / 2;
-                model.rotation.y = Math.PI;
+                parent.add(model);
+                const dark = makeMaterial(SEAM);
+                const white = makeMaterial(SHELL);
+                const ink = makeMaterial("#515966");
+                const shell = shellGeometry();
+                const p = shell.attributes.position;
+                for (let i = 0; i < p.count; i++) {
+                    p.setZ(i, p.getZ(i) - 0.1 * Math.max(0, -p.getY(i)) ** 2);
+                }
+                shell.computeVertexNormals();
+                part(model, shell, makeMaterial(GRAPHITE), 0, 0, -0.39);
+
+                const grip = gripGeometry();
+                const shoulder = pill(1.13, 0.48, 0.27, 0.075);
+                const trigger = pill(0.94, 0.84, 0.32, 0.105);
+                const fn = pill(0.67, 0.28, 0.26, 0.045);
+                const paddle = pill(0.45, 1.17, 0.21, 0.08);
+                const menu = pill(0.15, 0.36, 0.085, 0.024);
+                for (const side of [-1, 1]) {
+                    const left = side < 0;
+                    part(model, grip, white, 0, 0, -0.18).scale.x = side;
+                    const x = side * 2.26;
+                    control(model, left ? "l2Button" : "r2Button", trigger,
+                        RUBBER, x, 2.32, -0.4).rotation.z = -side * 0.16;
+                    control(model, left ? "l1" : "r1", shoulder,
+                        SILVER, x, 2.03, -0.03).rotation.z = -side * 0.16;
+                    control(model, left ? "leftPaddle" : "rightPaddle", paddle,
+                        SILVER, side * 1.86, -1.05, -0.56).rotation.z = side * 0.41;
+                    control(model, left ? "fn1" : "fn2", fn,
+                        SILVER, side * 1.17, -1.1, -0.04);
+                    const button = control(model, left ? "create" : "options", menu,
+                        RUBBER, side * 1.85, 1.56, 0.53);
+                    button.rotation.z = -side * 0.14;
+                    createStick(model, left ? "l3" : "r3", side * 1.19, dark);
+                }
+
+                const pad = new THREE.Shape();
+                pad.moveTo(-1.46, 1.92);
+                pad.quadraticCurveTo(0, 2.06, 1.46, 1.92);
+                pad.quadraticCurveTo(1.59, 1.91, 1.56, 1.75);
+                pad.lineTo(1.35, 0.75);
+                pad.quadraticCurveTo(1.29, 0.53, 1.04, 0.53);
+                pad.lineTo(-1.04, 0.53);
+                pad.quadraticCurveTo(-1.29, 0.53, -1.35, 0.75);
+                pad.lineTo(-1.56, 1.75);
+                pad.quadraticCurveTo(-1.59, 1.91, -1.46, 1.92);
+                part(model, bevel(pad, 0.04, 0.076),
+                    new THREE.MeshBasicMaterial({ color: LIGHT_BAR }), 0, 0, 0.35);
+                createTouchPointMeshes(control(model, "touchpad", bevel(pad, 0.1, 0.04),
+                    SHELL, 0, 0, 0.39));
+
+                const vent = new THREE.CircleGeometry(0.035, 12);
+                for (let i = -4; i <= 4; i++) {
+                    part(model, vent, dark, i * 0.081, i % 2 ? 0.19 : 0.305, 0.353);
+                }
+                const home = control(model, "ps", pill(0.45, 0.33, 0.065, 0.04),
+                    RUBBER, 0, -0.18, 0.36);
+                const icon = new THREE.Shape();
+                icon.moveTo(-0.1, 0.005);
+                icon.lineTo(0, 0.09);
+                icon.lineTo(0.1, 0.005);
+                icon.lineTo(0.08, 0.005);
+                icon.lineTo(0.08, -0.075);
+                icon.lineTo(-0.08, -0.075);
+                icon.lineTo(-0.08, 0.005);
+                part(home, new THREE.ShapeGeometry(icon), white, 0, 0, 0.107);
+                control(model, "mute", pill(0.38, 0.09, 0.04, 0.018),
+                    SILVER, 0, -0.64, 0.33);
+                createFaceButtons(model, dark, ink);
             }
 
-            function applyPresentationOffset(mesh) {
-                if (mesh.name === "L1" || mesh.name === "R1") {
-                    mesh.position.y += 0.007;
-                } else if (mesh.name === "L2" || mesh.name === "R2") {
-                    mesh.geometry?.computeBoundingBox();
-                    const bounds = mesh.geometry?.boundingBox;
-                    const sizeY = bounds ? bounds.max.y - bounds.min.y : 0;
-                    const stretchY = 1.65;
-                    mesh.scale.y *= stretchY;
-                    mesh.position.y += sizeY * (stretchY - 1) * 0.5 - 0.06;
+            function createFaceButtons(model, dark, ink) {
+                const cap = turned([[0, 0], [0.219, 0], [0.225, 0.075],
+                    [0.216, 0.108], [0.192, 0.12], [0, 0.124]]);
+                const recess = turned([[0, 0], [0.248, 0], [0.248, 0.03], [0, 0.03]]);
+                const arrow = new THREE.Shape();
+                arrow.moveTo(0, -0.19);
+                arrow.lineTo(-0.174, -0.04);
+                arrow.lineTo(-0.174, 0.132);
+                arrow.quadraticCurveTo(-0.174, 0.19, -0.11, 0.19);
+                arrow.lineTo(0.11, 0.19);
+                arrow.quadraticCurveTo(0.174, 0.19, 0.174, 0.132);
+                arrow.lineTo(0.174, -0.04);
+                const dpad = bevel(arrow, 0.083, 0.028);
+                const mark = new THREE.CircleGeometry(0.06, 3);
+                const stroke = new THREE.BoxGeometry(0.028, 0.235, 0.006);
+                const faces = ["triangle", "circle", "cross", "square"];
+                const directions = ["dpadUp", "dpadRight", "dpadDown", "dpadLeft"];
+                for (let i = 0; i < 4; i++) {
+                    const angle = i * Math.PI / 2;
+                    const dx = Math.sin(angle), dy = Math.cos(angle);
+                    const x = 2.455 + dx * 0.51, y = 0.85 + dy * 0.51;
+                    const z = 0.538 - Math.max(0, dx) * 0.014;
+                    part(model, recess, dark, x, y, z - 0.022);
+                    const face = control(model, faces[i], cap, SHELL, x, y, z);
+                    if (faces[i] === "cross") {
+                        for (const sign of [-1, 1]) {
+                            part(face, stroke, ink, 0, 0, 0.128).rotation.z = sign * Math.PI / 4;
+                        }
+                    } else {
+                        const segments = [3, 40, 0, 4][i];
+                        const radius = [0.148, 0.122, 0, 0.151][i];
+                        part(face, new THREE.RingGeometry(radius - 0.031, radius, segments),
+                            ink, 0, 0, 0.128).rotation.z = segments === 4 ? Math.PI / 4 : Math.PI / 2;
+                    }
+                    const key = control(model, directions[i], dpad, RUBBER,
+                        -2.455 + dx * 0.287, 0.85 + dy * 0.287, 0.53);
+                    key.rotation.z = -angle;
+                    part(key, mark, makeMaterial(SILVER), 0, 0.072, 0.115).rotation.z = Math.PI / 2;
                 }
             }
 
-            function getMeshCenter(mesh) {
-                if (!mesh?.geometry) return null;
-                mesh.geometry.computeBoundingBox();
-                const bounds = mesh.geometry.boundingBox;
-                if (!bounds) return null;
-                const center = new THREE.Vector3();
-                bounds.getCenter(center);
-                center.add(mesh.position);
-                return center;
-            }
-
-            function createFallbackFnButton(
-                model,
-                id,
-                name,
-                sourceMesh,
-                stickMesh,
-            ) {
-                const sourceCenter = getMeshCenter(sourceMesh);
-                const stickCenter = getMeshCenter(stickMesh);
-                if (!sourceMesh?.geometry || !sourceCenter || !stickCenter)
-                    return null;
-
-                const geometry = sourceMesh.geometry.clone();
-                geometry.translate(
-                    -sourceCenter.x,
-                    -sourceCenter.y,
-                    -sourceCenter.z,
-                );
-
-                const color = materialColorForName(name);
-                const mesh = new THREE.Mesh(geometry, makeMaterial(color));
-                mesh.name = name;
-                mesh.userData.baseColor = color;
-                mesh.userData.baseY = 0;
-                mesh.position.set(
-                    stickCenter.x,
-                    stickCenter.y - 0.043,
-                    stickCenter.z + 0.034,
-                );
-                mesh.rotation.copy(sourceMesh.rotation);
-                mesh.scale.copy(sourceMesh.scale);
-                mesh.scale.multiplyScalar(0.52);
-                mesh.scale.y *= 1.18;
-
-                if (id === "fn1") {
-                    mesh.rotation.z += Math.PI;
-                } else {
-                    mesh.rotation.z -= Math.PI;
-                }
-
-                model.add(mesh);
-                state.sceneButtons.set(id, mesh);
-                return mesh;
-            }
-
-            function createFallbackPaddleButton(
-                model,
-                id,
-                name,
-                sourceMesh,
-                stickMesh,
-            ) {
-                const sourceCenter = getMeshCenter(sourceMesh);
-                const stickCenter = getMeshCenter(stickMesh);
-                if (!sourceMesh?.geometry || !sourceCenter || !stickCenter)
-                    return null;
-
-                const geometry = sourceMesh.geometry.clone();
-                geometry.translate(
-                    -sourceCenter.x,
-                    -sourceCenter.y,
-                    -sourceCenter.z,
-                );
-
-                const color = materialColorForName(name);
-                const side = id === "leftPaddle" ? 1 : -1;
-                const mesh = new THREE.Mesh(geometry, makeMaterial(color));
-                mesh.name = name;
-                mesh.userData.baseColor = color;
-                mesh.userData.baseY = 0;
-                mesh.position.set(
-                    stickCenter.x + side * 0.045,
-                    stickCenter.y - 0.055,
-                    stickCenter.z + 0.092,
-                );
-                mesh.rotation.copy(sourceMesh.rotation);
-                mesh.rotation.z += (side * Math.PI) / 1.7;
-                mesh.scale.copy(sourceMesh.scale);
-                mesh.scale.multiplyScalar(0.72);
-                mesh.scale.x *= 2.55;
-
-                model.add(mesh);
-                state.sceneButtons.set(id, mesh);
-                return mesh;
+            function createStick(model, id, x, dark) {
+                const y = -0.23;
+                part(model, turned([[0, 0], [0.64, 0], [0.63, 0.09], [0.56, 0.14],
+                    [0.5, 0.145], [0.45, 0.08], [0, 0.07]]), dark, x, y, 0.335);
+                const pivot = new THREE.Group();
+                pivot.position.set(x, y, 0.36);
+                model.add(pivot);
+                state.sceneStickPivots.set(id, pivot);
+                part(pivot, turned([[0, 0], [0.43, 0], [0.39, 0.2],
+                    [0.23, 0.34], [0.21, 0.53], [0, 0.53]]), dark);
+                const cap = control(pivot, id, turned([[0, 0], [0.35, 0], [0.436, 0.06],
+                    [0.45, 0.144], [0.42, 0.181], [0.35, 0.19], [0.32, 0.169],
+                    [0.295, 0.154], [0, 0.145]]), RUBBER, 0, 0, 0.49);
+                const ring = createStickRingMesh(cap);
+                state.sceneStickRings.set(id, ring);
             }
 
             function createStickRingMesh(stickMesh) {
-                if (!stickMesh?.geometry) return null;
-                stickMesh.geometry.computeBoundingBox();
-                const bounds = stickMesh.geometry.boundingBox;
-                if (!bounds) return null;
-
-                const size = new THREE.Vector3();
-                bounds.getSize(size);
-                const ringRadius = Math.max(size.x, size.y) * 0.34;
-                const ringTube = Math.max(ringRadius * 0.02, 0.002);
-                const ringX = (bounds.min.x + bounds.max.x) * 0.5;
-                const ringY = (bounds.min.y + bounds.max.y) * 0.5;
-                const ringZ = bounds.min.z - ringTube * 0.9;
-
+                const ringRadius = 0.365;
+                const ringTube = 0.02;
                 const ringGroup = new THREE.Group();
                 ringGroup.name = `${stickMesh.name}_HighlightRing`;
-                ringGroup.position.set(ringX, ringY, ringZ);
+                ringGroup.position.z = 0.195;
                 ringGroup.userData.active = false;
 
                 const core = new THREE.Mesh(
@@ -1446,49 +1463,6 @@
                 return ringGroup;
             }
 
-            function createStickPivot(stickMesh) {
-                if (!stickMesh?.parent || !stickMesh.geometry) return null;
-                stickMesh.geometry.computeBoundingBox();
-                const bounds = stickMesh.geometry.boundingBox;
-                if (!bounds) return null;
-
-                stickMesh.updateMatrix();
-                const pivotLocal = new THREE.Vector3(
-                    (bounds.min.x + bounds.max.x) * 0.5,
-                    (bounds.min.y + bounds.max.y) * 0.5,
-                    bounds.max.z,
-                );
-                const pivotParent = pivotLocal
-                    .clone()
-                    .applyMatrix4(stickMesh.matrix);
-                const oldParent = stickMesh.parent;
-                const oldMatrix = stickMesh.matrix.clone();
-
-                const pivotGroup = new THREE.Group();
-                pivotGroup.name = `${stickMesh.name}_Pivot`;
-                pivotGroup.position.copy(pivotParent);
-                oldParent.add(pivotGroup);
-
-                oldParent.remove(stickMesh);
-                pivotGroup.add(stickMesh);
-                pivotGroup.updateMatrix();
-
-                const localMatrix = new THREE.Matrix4()
-                    .copy(pivotGroup.matrix)
-                    .invert()
-                    .multiply(oldMatrix);
-                localMatrix.decompose(
-                    stickMesh.position,
-                    stickMesh.quaternion,
-                    stickMesh.scale,
-                );
-
-                pivotGroup.userData.baseRotationX = pivotGroup.rotation.x;
-                pivotGroup.userData.baseRotationY = pivotGroup.rotation.y;
-                pivotGroup.userData.baseRotationZ = pivotGroup.rotation.z;
-                return pivotGroup;
-            }
-
             function updateStickRingAppearance(ringGroup, active, strength = 0) {
                 if (!ringGroup) return;
                 const normalizedStrength = clamp(strength, 0, 1);
@@ -1522,24 +1496,11 @@
                 updateStickRingAppearance(ringGroup, active, magnitude);
             }
 
-            function updateLeftStickTilt(x, y) {
-                const pivot = state.sceneStickPivots.get("l3");
+            function updateStickTilt(id, x, y) {
+                const pivot = state.sceneStickPivots.get(id);
                 if (!pivot) return;
-                pivot.rotation.x =
-                    pivot.userData.baseRotationX - y * state.leftStickTiltMax;
-                pivot.rotation.y =
-                    pivot.userData.baseRotationY + x * state.leftStickTiltMax;
-                updateSceneStickRing("l3", x, y);
-            }
-
-            function updateRightStickTilt(x, y) {
-                const pivot = state.sceneStickPivots.get("r3");
-                if (!pivot) return;
-                pivot.rotation.x =
-                    pivot.userData.baseRotationX - y * state.rightStickTiltMax;
-                pivot.rotation.y =
-                    pivot.userData.baseRotationY + x * state.rightStickTiltMax;
-                updateSceneStickRing("r3", x, y);
+                pivot.rotation.set(y * 0.32, x * 0.32, 0);
+                updateSceneStickRing(id, x, y);
             }
 
             function applyPoseState() {
@@ -1655,11 +1616,11 @@
                 camera.position.set(0, 12, 0);
                 camera.lookAt(0, -1.55, -2);
 
-                scene.add(new THREE.HemisphereLight(0xfffcf7, 0xa49785, 1.6));
+                scene.add(new THREE.HemisphereLight(0xf7faff, 0xb9c2d8, 1.85));
                 const key = new THREE.DirectionalLight(0xffffff, 1.4);
                 key.position.set(5, 10, 7);
                 scene.add(key);
-                const rim = new THREE.DirectionalLight(0xffb37b, 0.55);
+                const rim = new THREE.DirectionalLight(0xc3deff, 0.8);
                 rim.position.set(-7, 4, -5);
                 scene.add(rim);
 
@@ -1672,6 +1633,7 @@
                     const height = ids.sceneCanvas.clientHeight || 1;
                     renderer.setSize(width, height, false);
                     camera.aspect = width / height;
+                    camera.zoom = Math.min(1.13, camera.aspect * 0.95);
                     camera.updateProjectionMatrix();
                 };
                 window.addEventListener("resize", resize);
@@ -1682,99 +1644,8 @@
                 state.controllerGroup = controllerGroup;
                 state.resizeScene = resize;
                 resize();
-                loadModel(controllerGroup);
+                buildController(controllerGroup);
                 state.animationFrameId = requestAnimationFrame(animateScene);
-            }
-
-            function loadModel(parent) {
-                const loader = new OBJLoader();
-                loader.load(
-                    MODEL_URL,
-                    (model) => {
-                        fitModelToScene(model);
-                        const stickMeshes = [];
-                        const meshByName = new Map();
-                        model.traverse((child) => {
-                            if (!child.isMesh) return;
-                            const color = materialColorForName(child.name);
-                            child.material =
-                                child.name === "TouchPad"
-                                    ? makeTouchPadMaterial()
-                                    : makeMaterial(color);
-                            child.userData.baseColor = color;
-                            child.userData.baseY = child.position.y;
-                            applyPresentationOffset(child);
-                            meshByName.set(child.name, child);
-                            if (child.name === "TouchPad") {
-                                createTouchPointMeshes(child);
-                            }
-                            const button = BUTTONS.find(
-                                (entry) => entry.model === child.name,
-                            );
-                            if (button) {
-                                if (button.id === "l3" || button.id === "r3") {
-                                    stickMeshes.push({
-                                        id: button.id,
-                                        mesh: child,
-                                    });
-                                }
-                                state.sceneButtons.set(button.id, child);
-                            }
-                        });
-                        if (!state.sceneButtons.has("fn1")) {
-                            createFallbackFnButton(
-                                model,
-                                "fn1",
-                                "Fn1",
-                                meshByName.get("L1"),
-                                meshByName.get("Left_Stick"),
-                            );
-                        }
-                        if (!state.sceneButtons.has("fn2")) {
-                            createFallbackFnButton(
-                                model,
-                                "fn2",
-                                "Fn2",
-                                meshByName.get("R1"),
-                                meshByName.get("Right_Stick"),
-                            );
-                        }
-                        if (!state.sceneButtons.has("leftPaddle")) {
-                            createFallbackPaddleButton(
-                                model,
-                                "leftPaddle",
-                                "Left_Paddle",
-                                meshByName.get("L1"),
-                                meshByName.get("Left_Stick"),
-                            );
-                        }
-                        if (!state.sceneButtons.has("rightPaddle")) {
-                            createFallbackPaddleButton(
-                                model,
-                                "rightPaddle",
-                                "Right_Paddle",
-                                meshByName.get("R1"),
-                                meshByName.get("Right_Stick"),
-                            );
-                        }
-                        for (const { id, mesh } of stickMeshes) {
-                            const pivot = createStickPivot(mesh);
-                            if (pivot) {
-                                state.sceneStickPivots.set(id, pivot);
-                            }
-                            const ring = createStickRingMesh(mesh);
-                            if (ring) {
-                                state.sceneStickRings.set(id, ring);
-                            }
-                        }
-                        parent.add(model);
-                        state.modelGroup = model;
-                    },
-                    undefined,
-                    (error) => {
-                        ids.connection.textContent = `OBJ load failed: ${error?.message || "unknown error"}`;
-                    },
-                );
             }
 
             function updateTriggerHighlight(buttonId, value, digitalActive) {
@@ -2201,8 +2072,8 @@
                 ids.rightState.textContent = `right ${rx.toFixed(2)} / ${ry.toFixed(2)}`;
                 setStick(ids.leftStickDot, lx, ly);
                 setStick(ids.rightStickDot, rx, ry);
-                updateLeftStickTilt(lx, ly);
-                updateRightStickTilt(rx, ry);
+                updateStickTilt("l3", lx, ly);
+                updateStickTilt("r3", rx, ry);
 
                 ids.touch0Id.textContent = v.getUint8(20);
                 ids.touch1Id.textContent = v.getUint8(21);

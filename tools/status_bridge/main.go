@@ -138,14 +138,11 @@ func main() {
 
 func overlayHandler(root string) http.HandlerFunc {
 	overlayPath := filepath.Join(root, "tools", "status_overlay.html")
-	modelPath := filepath.Join(root, "tools", "dualsenseende.obj")
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/", "/status_overlay.html", "/tools/status_overlay.html":
 			http.ServeFile(w, r, overlayPath)
-		case "/dualsenseende.obj", "/tools/dualsenseende.obj":
-			http.ServeFile(w, r, modelPath)
 		default:
 			http.NotFound(w, r)
 		}
