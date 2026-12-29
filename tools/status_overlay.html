@@ -672,8 +672,15 @@
                                 <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
                                 <td id="statusBusyTotal">-</td>
                             </tr>
+                            <tr title="Missing status reports inferred from sequence gaps, not missed gameplay inputs">
+                                <td>Status Gaps</td>
+                                <td id="statusGapCount">-</td>
+                                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+                                <td id="statusGapTotal">-</td>
+                            </tr>
                         </tbody>
                     </table>
+                    <small>Min, Avg and Median use one Last sample per active status window. Median uses up to 600 samples. Status Gaps counts missing status reports, not gameplay inputs.</small>
                 </section>
 
                 <section>
@@ -848,6 +855,9 @@
                     outputFailureTotal: 0,
                     invalidInputTotal: 0,
                     busyTotal: 0,
+                    previousSequence: null,
+                    previousController: null,
+                    gapTotal: 0,
                 };
             }
 
@@ -1878,6 +1888,8 @@
                     ids.invalidInputTotal,
                     ids.statusBusyCount,
                     ids.statusBusyTotal,
+                    ids.statusGapCount,
+                    ids.statusGapTotal,
                 ].forEach((el) => {
                     el.textContent = "-";
                 });
@@ -2092,9 +2104,27 @@
                 return payload;
             }
 
+            function trackSequence(sequence, controller) {
+                const timing = state.timing;
+                let missing = 0;
+                if (timing.previousSequence !== null &&
+                    timing.previousController === controller) {
+                    // Unsigned 16-bit wrap; treat backwards jumps as resets.
+                    const delta = (sequence - timing.previousSequence) & 0xffff;
+                    if (delta > 1 && delta < 0x8000) missing = delta - 1;
+                }
+                timing.previousSequence = sequence;
+                timing.previousController = controller;
+                timing.gapTotal += missing;
+                ids.statusGapCount.textContent = missing;
+                ids.statusGapTotal.textContent = timing.gapTotal;
+            }
+
             let staleTimer;
             function clearLiveStatus() {
                 clearTimeout(staleTimer);
+                state.timing.previousSequence = null;
+                ids.statusGapCount.textContent = "-";
                 const neutral = statusJsonToPayload({ version: 3 });
                 parseStatusReport(REPORT_ID, neutral, true);
                 ids.sequence.textContent = "-";
@@ -2121,6 +2151,7 @@
                 }
                 const flags = v.getUint16(18, true);
                 if (!stale) {
+                    trackSequence(v.getUint16(2, true), v.getUint8(1));
                     clearTimeout(staleTimer);
                     staleTimer = setTimeout(clearLiveStatus, 1500);
                 }

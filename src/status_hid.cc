@@ -55,6 +55,7 @@ void IncrementSaturating(uint8_t* value) {
 void ResetPayload() {
   memset(&g_report, 0, sizeof(g_report));
   g_report.version = kReportVersion;
+  g_report.left_x = g_report.left_y = g_report.right_x = g_report.right_y = 128;
 }
 
 void ResetTimingWindow() {
@@ -109,6 +110,10 @@ void Task() {
     return;
   }
 
+  if (!device_out::StatusReady()) {
+    IncrementSaturating(&g_status_send_busy_count);
+    return;
+  }
   Report report = g_report;
   // A missing completion cannot be observed by the failure callback alone.
   if (g_output_pending && now - g_output_queued_us >= 5000u) {
@@ -128,8 +133,8 @@ void Task() {
   report.output_transfer_failure_count = g_output_transfer_failure_count;
   report.invalid_input_count = g_invalid_input_count;
   report.status_send_busy_count = g_status_send_busy_count;
-  if (device_out::SendStatus(reinterpret_cast<uint8_t const*>(&report),
-                             sizeof(report))) {
+  if (device_out::QueueStatus(reinterpret_cast<uint8_t const*>(&report),
+                              sizeof(report))) {
     g_report.sequence = report.sequence;
     g_last_send_us = now;
     ResetTimingWindow();
@@ -173,7 +178,6 @@ void InputTimedOut() {
   g_report.sequence = sequence;
   g_report.controller_type = type;
   g_report.flags = flags | kFlagControllerConnected | kFlagInputTimeout;
-  g_report.left_x = g_report.left_y = g_report.right_x = g_report.right_y = 128;
 }
 
 void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,

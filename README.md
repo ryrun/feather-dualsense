@@ -158,7 +158,9 @@ Status flags:
 | 7 | No valid input for 100 ms after receiving input. Controls are released until the next valid report. |
 | 8 | Primary output has been queued for at least 5 ms at the time of this status sample. This indicates a delay, not a confirmed transfer failure. |
 
-During USB suspend, the firmware discards relative motion and scroll data. A busy endpoint during normal operation still accumulates motion. The overlay skips repeated last values in empty timing windows and clears live controls after 1.5 seconds without status updates. Session statistics are retained. The failure count covers only errors reported by TinyUSB.
+During USB suspend, the firmware discards relative motion and scroll data. A busy endpoint during normal operation still accumulates motion. If TinyUSB reports a failed gameplay transfer, the firmware retries the current absolute state without replaying previously queued motion. The failure counter covers only the primary timed endpoint. Wired input requires report ID `0x01` and at least 41 bytes.
+
+The overlay skips repeated last values in empty timing windows and clears live controls after 1.5 seconds without status updates. Session statistics are retained. Min and Avg use sampled Last values, and Median uses up to 600 recent samples. Status Gaps estimates missing status reports from the 16-bit sequence counter, not dropped gameplay inputs. A controller type change, stale stream or manual timing reset starts a new sequence baseline. Missing status windows can make totals and peaks incomplete.
 
 `gyro_mouse_armed` is set while the touchpad is touched in KBM or Hybrid profile. `gyro_stick_armed` is set while the touchpad is touched in Gyro Stick profile. Gyro and accelerometer fields are raw DualSense values. The primary timed output is the mouse in KBM profile and the gamepad in Gamepad, Hybrid, and Gyro Stick profiles. Output completion values come from TinyUSB's actual transfer-completion callback rather than from queue acceptance. The one-byte counters saturate at 255 within a status window and reset after a successful status report.
 

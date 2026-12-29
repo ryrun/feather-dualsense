@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "bsp/board_api.h"
+#include "host_reader.h"
 #include "mode.h"
 #include "pico/stdlib.h"
 #include "status_hid.h"
@@ -168,8 +169,9 @@ bool HasGamepad() {
 }
 
 #if FEATHER_STATUS_HID_ENABLE
-bool HasStatus() {
-  return g_status_instance != kNoHidInstance;
+bool StatusReady() {
+  return g_status_instance != kNoHidInstance && tud_ready() &&
+         tud_hid_n_ready(g_status_instance);
 }
 #endif
 
@@ -192,15 +194,8 @@ bool SendGamepad(const GamepadReport& report, uint32_t source_input_us) {
 }
 
 #if FEATHER_STATUS_HID_ENABLE
-bool SendStatus(uint8_t const* report, uint16_t len) {
-  const uint8_t instance = g_status_instance;
-  if (instance == kNoHidInstance ||
-      !tud_ready() ||
-      !tud_hid_n_ready(instance)) {
-    return false;
-  }
-
-  return tud_hid_n_report(instance, kReportIdStatus, report, len);
+bool QueueStatus(uint8_t const* report, uint16_t len) {
+  return tud_hid_n_report(g_status_instance, kReportIdStatus, report, len);
 }
 #endif
 
@@ -211,9 +206,16 @@ void OnReportComplete(uint8_t instance) {
 }
 
 void OnReportFailed(uint8_t instance, hid_report_type_t report_type) {
-  if (instance == g_timed_output_instance &&
-      report_type == HID_REPORT_TYPE_INPUT) {
+  if (report_type != HID_REPORT_TYPE_INPUT || instance == kNoHidInstance) return;
+  if (instance == g_timed_output_instance) {
     status_hid::RecordOutputTransferFailure();
+  }
+  if (instance == g_keyboard_instance) {
+    host_reader::RetryOutput(host_reader::Output::Keyboard);
+  } else if (instance == g_mouse_instance) {
+    host_reader::RetryOutput(host_reader::Output::Mouse);
+  } else if (instance == g_gamepad_instance) {
+    host_reader::RetryOutput(host_reader::Output::Gamepad);
   }
 }
 

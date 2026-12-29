@@ -1252,6 +1252,25 @@ static bool SendDualSenseLightbar(uint8_t dev_addr, uint8_t instance,
 
 namespace host_reader {
 
+void RetryOutput(Output output) {
+  // Retry current state, not the failed packet. Newer pending data (including
+  // unsent relative motion) stays intact. A disconnected pad needs a release.
+  switch (output) {
+    case Output::Keyboard:
+      if (g_controller.input_live) g_controller.keyboard_pending = true;
+      else g_pending_neutral.keyboard = true;
+      break;
+    case Output::Mouse:
+      if (g_controller.input_live) g_controller.mouse_pending = true;
+      else g_pending_neutral.mouse = true;
+      break;
+    case Output::Gamepad:
+      if (g_controller.input_live) g_controller.gamepad_pending = true;
+      else g_pending_neutral.gamepad = true;
+      break;
+  }
+}
+
 void Init() {
   gpio_init(kStatusLedPin);
   gpio_set_dir(kStatusLedPin, GPIO_OUT);
@@ -1374,7 +1393,7 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
   }
   g_controller.receive_pending = false;
 
-  if (report == nullptr || len < kMinDualSenseInputReportSize) {
+  if (report == nullptr || len < kMinDualSenseInputReportSize || report[0] != 0x01) {
     // TinyUSB can deliver a zero-length callback after a failed host transfer.
     // Preserve the last valid controller state and immediately resume polling.
     status_hid::RecordInvalidInput();
