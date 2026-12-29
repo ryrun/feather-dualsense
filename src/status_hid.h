@@ -30,6 +30,8 @@ enum Flags : uint16_t {
   kFlagGyroStickActive = 1u << 4,
   kFlagTimedOutputMouse = 1u << 5,
   kFlagTimedOutputGamepad = 1u << 6,
+  kFlagInputTimeout = 1u << 7,
+  kFlagOutputStalled = 1u << 8,
 };
 
 struct TouchPoint {
@@ -88,6 +90,8 @@ void Init();
 void Task();
 void SetConnected(ControllerType type);
 void SetDisconnected();
+void InputTimedOut();
+void ResetDeviceOutput();
 void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
                      const TouchPoint& touch0, const TouchPoint& touch1,
                      bool gyro_mouse_active, bool gyro_stick_active,
@@ -103,6 +107,8 @@ inline void Init() {}
 inline void Task() {}
 inline void SetConnected(ControllerType) {}
 inline void SetDisconnected() {}
+inline void InputTimedOut() {}
+inline void ResetDeviceOutput() {}
 inline void UpdateFromInput(uint8_t const*, uint16_t, uint64_t,
                             const TouchPoint&, const TouchPoint&, bool, bool,
                             bool) {}

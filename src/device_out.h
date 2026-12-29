@@ -51,10 +51,7 @@ struct GamepadReport {
 // Stadia Controller Rev. A USB HID report (Report ID 3, 10-byte payload).
 // Byte layout matches the Stadia gamepad HID descriptor:
 //   hat      (uint8):  bits 0-3 = hat (0=N…7=NW, 8=center/neutral), bits 4-7 padding
-//   buttons1 (uint8):  bit0=Y(Triangle), bit1=X(Square), bit2=B(Circle), bit3=A(Cross),
-//                      bit4=LB(L1), bit5=LT(L2-digital), bit6=RB(R1), bit7=RT(R2-digital)
-//   buttons2 (uint8):  bit0=Menu(Options), bit1=Guide(PS), bit2=Assistant, bit3=Capture(Touchpad),
-//                      bit4=L3, bit5=R3, bit6=Back(Create), bit7=padding
+//   buttons1, buttons2: mapping::gp defines bits 0-14, bit 15 is padding.
 //   left_x, left_y, right_x, right_y (uint8, 1-255, 128=center; 0 is sanitized to 1)
 //   brake    (uint8):  L2 analog, 0-255
 //   accel    (uint8):  R2 analog, 0-255

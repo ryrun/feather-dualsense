@@ -22,6 +22,8 @@ uint16_t g_interval_max_us = 0;
 uint16_t g_callback_max_us = 0;
 uint32_t g_last_output_complete_us = 0;
 uint32_t g_queued_source_input_us = 0;
+uint32_t g_output_queued_us = 0;
+bool g_output_pending = false;
 uint16_t g_output_interval_last_us = 0;
 uint16_t g_output_interval_max_us = 0;
 uint16_t g_input_to_output_last_us = 0;
@@ -68,6 +70,7 @@ void ResetTimingWindow() {
 }
 
 void ResetOutputTiming(uint32_t now) {
+  g_output_pending = false;
   g_last_output_complete_us = 0;
   g_queued_source_input_us = 0;
   g_output_interval_last_us = 0;
@@ -107,6 +110,10 @@ void Task() {
   }
 
   Report report = g_report;
+  // A missing completion cannot be observed by the failure callback alone.
+  if (g_output_pending && now - g_output_queued_us >= 5000u) {
+    report.flags |= kFlagOutputStalled;
+  }
   report.sequence = static_cast<uint16_t>(report.sequence + 1);
   report.input_interval_last_us = g_interval_last_us;
   report.input_interval_max_us = g_interval_max_us;
@@ -149,6 +156,24 @@ void SetDisconnected() {
   g_interval_last_us = 0;
   ResetTimingWindow();
   ResetOutputTiming(now);
+}
+
+void ResetDeviceOutput() {
+  ResetOutputTiming(time_us_32());
+  g_output_interval_max_us = 0;
+  g_input_to_output_max_us = 0;
+}
+
+void InputTimedOut() {
+  // Keep the connection, sequence and timing counters across input loss.
+  const uint16_t sequence = g_report.sequence;
+  const uint8_t type = g_report.controller_type;
+  const uint16_t flags = g_report.flags & (kFlagTimedOutputMouse | kFlagTimedOutputGamepad);
+  ResetPayload();
+  g_report.sequence = sequence;
+  g_report.controller_type = type;
+  g_report.flags = flags | kFlagControllerConnected | kFlagInputTimeout;
+  g_report.left_x = g_report.left_y = g_report.right_x = g_report.right_y = 128;
 }
 
 void UpdateFromInput(uint8_t const* report, uint16_t len, uint64_t buttons,
@@ -241,10 +266,13 @@ void RecordOutputQueueBusy() {
 }
 
 void RecordOutputQueued(uint32_t source_input_us) {
+  g_output_pending = true;
+  g_output_queued_us = time_us_32();
   g_queued_source_input_us = source_input_us;
 }
 
 void RecordOutputComplete(uint32_t completed_us) {
+  g_output_pending = false;
   if (g_last_output_complete_us != 0) {
     const uint16_t interval =
         ClampU16(static_cast<uint32_t>(completed_us - g_last_output_complete_us));
@@ -271,6 +299,7 @@ void RecordOutputComplete(uint32_t completed_us) {
 }
 
 void RecordOutputTransferFailure() {
+  g_output_pending = false;
   g_queued_source_input_us = 0;
   IncrementSaturating(&g_output_transfer_failure_count);
 }

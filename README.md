@@ -155,6 +155,10 @@ Status flags:
 | 4 | Gyro stick armed |
 | 5 | Timed primary gameplay output is the mouse endpoint |
 | 6 | Timed primary gameplay output is the gamepad endpoint |
+| 7 | No valid input for 100 ms after receiving input. Controls are released until the next valid report. |
+| 8 | Primary output has been queued for at least 5 ms at the time of this status sample. This indicates a delay, not a confirmed transfer failure. |
+
+During USB suspend, the firmware discards relative motion and scroll data. A busy endpoint during normal operation still accumulates motion. The overlay skips repeated last values in empty timing windows and clears live controls after 1.5 seconds without status updates. Session statistics are retained. The failure count covers only errors reported by TinyUSB.
 
 `gyro_mouse_armed` is set while the touchpad is touched in KBM or Hybrid profile. `gyro_stick_armed` is set while the touchpad is touched in Gyro Stick profile. Gyro and accelerometer fields are raw DualSense values. The primary timed output is the mouse in KBM profile and the gamepad in Gamepad, Hybrid, and Gyro Stick profiles. Output completion values come from TinyUSB's actual transfer-completion callback rather than from queue acceptance. The one-byte counters saturate at 255 within a status window and reset after a successful status report.
 

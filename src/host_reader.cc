@@ -38,6 +38,8 @@ struct ActiveController {
   uint8_t dev_addr;
   uint8_t instance;
   bool receive_pending;
+  bool input_live;
+  uint32_t last_valid_us;
   mode::Mode active_mode;
   const mapping::Action* actions;
   const mapping::Action* gamepad_actions;
@@ -127,28 +129,25 @@ void ResetState() {
   memset(&g_controller, 0, sizeof(g_controller));
 }
 
-void ClearHidState() {
-  g_controller.active = false;
-  g_controller.dev_addr = 0;
-  g_controller.instance = 0;
-  g_controller.receive_pending = false;
-  g_controller.active_mode = mode::GetActive();
-  g_controller.actions = nullptr;
-  g_controller.gamepad_actions = nullptr;
-  g_controller.buttons = 0;
+void ClearRelativeMotion() {
+  g_controller.mouse.x = g_controller.mouse.y = 0;
+  g_controller.mouse.wheel = g_controller.mouse.pan = 0;
   g_controller.gyro_mouse_x_remainder_q16 = 0;
   g_controller.gyro_mouse_y_remainder_q16 = 0;
-#if GYRO_STICK_PROFILE_ENABLE
-  g_controller.gyro_stick_x_pulse_q16 = 0;
-  g_controller.gyro_stick_y_pulse_q16 = 0;
-#endif
-  g_controller.gyro_bias_x_q8 = 0;
-  g_controller.gyro_bias_y_q8 = 0;
-  g_controller.gyro_bias_z_q8 = 0;
   g_controller.touch0_active = false;
   g_controller.touch0_scroll_accum = 0;
   g_controller.touch1_active = false;
   g_controller.touch1_scroll_accum = 0;
+}
+
+void ClearInputState() {
+  ClearRelativeMotion();
+  g_controller.input_live = false;
+  g_controller.buttons = 0;
+#if GYRO_STICK_PROFILE_ENABLE
+  g_controller.gyro_stick_x_pulse_q16 = 0;
+  g_controller.gyro_stick_y_pulse_q16 = 0;
+#endif
   g_controller.touchpad_clicked = false;
   g_controller.touchpad_zone = 0;
   g_controller.swipe_finger_down = false;
@@ -158,10 +157,6 @@ void ClearHidState() {
   g_controller.keyboard_source_input_us = 0;
   g_controller.mouse_source_input_us = 0;
   g_controller.gamepad_source_input_us = 0;
-  g_controller.lightbar_pending = false;
-  g_controller.lightbar_r = 0;
-  g_controller.lightbar_g = 0;
-  g_controller.lightbar_b = 0;
   memset(&g_controller.keyboard, 0, sizeof(g_controller.keyboard));
   memset(&g_controller.mouse, 0, sizeof(g_controller.mouse));
   memset(&g_controller.gamepad, 0, sizeof(g_controller.gamepad));
@@ -185,11 +180,17 @@ device_out::GamepadReport NeutralGamepadReport() {
   return gp;
 }
 
-void DisconnectController() {
-  ClearHidState();
+void ReleaseInputs() {
+  ClearInputState();
   g_pending_neutral.keyboard = device_out::HasKeyboard();
   g_pending_neutral.mouse = device_out::HasMouse();
   g_pending_neutral.gamepad = device_out::HasGamepad();
+}
+
+void DisconnectController() {
+  ReleaseInputs();
+  ResetState();
+  SetControllerLed(false);
   status_hid::SetDisconnected();
 }
 
@@ -1262,6 +1263,12 @@ void Init() {
 void Task() {
   tuh_task();
   ArmReceiveReport();
+  // Keep the host transfer armed so the next valid report can resume input.
+  if (g_controller.input_live &&
+      time_us_32() - g_controller.last_valid_us >= 100000u) {
+    ReleaseInputs();
+    status_hid::InputTimedOut();
+  }
   // The native USB endpoint may become ready between DualSense reports. Retry
   // pending HID state here so it does not wait for the next 1 ms input callback.
   FlushPendingOutputs();
@@ -1269,6 +1276,14 @@ void Task() {
 }
 
 }  // namespace host_reader
+
+// Keep absolute button state, but never replay motion accumulated across sleep.
+extern "C" void tud_suspend_cb(bool) { ClearRelativeMotion(); }
+extern "C" void tud_resume_cb() { ClearRelativeMotion(); }
+extern "C" void tud_mount_cb() {
+  ClearRelativeMotion();
+  status_hid::ResetDeviceOutput();
+}
 
 extern "C" void tuh_hid_mount_cb(uint8_t dev_addr,
                                   uint8_t instance,
@@ -1367,6 +1382,8 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
     return;
   }
 
+  g_controller.last_valid_us = callback_start_us;
+  g_controller.input_live = true;
   DebugPrintReport(report, len);
 
   const uint64_t raw_buttons = ParseDualSenseButtons(report, len);
@@ -1409,6 +1426,7 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
     }
 
     if (g_controller.active_mode == mode::Mode::kHybrid &&
+        tud_ready() &&
         ProcessGyroMouse(report, len, touch)) {
       if (!g_controller.mouse_pending) {
         g_controller.mouse_source_input_us = callback_start_us;
@@ -1454,10 +1472,11 @@ extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr,
   }
 
   int8_t scroll = 0;
-  if (ProcessGyroMouse(report, len, touch)) {
+  const bool motion_enabled = tud_ready();
+  if (motion_enabled && ProcessGyroMouse(report, len, touch)) {
     mouse_send = true;
   }
-  if (ParseTouchScroll(touch, &scroll)) {
+  if (motion_enabled && ParseTouchScroll(touch, &scroll)) {
     // Accumulate in case the endpoint wasn't ready last frame.
     const int16_t new_wheel =
         static_cast<int16_t>(g_controller.mouse.wheel) + scroll;

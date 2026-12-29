@@ -570,6 +570,7 @@
                 <section class="timing-section">
                     <div class="section-heading">
                         <h2>Timing</h2>
+                        <span id="timingWarning" role="status"></span>
                         <button
                             id="resetTiming"
                             class="timing-reset"
@@ -726,6 +727,8 @@
                 gyroStick: 1 << 4,
                 timedOutputMouse: 1 << 5,
                 timedOutputGamepad: 1 << 6,
+                inputTimeout: 1 << 7,
+                outputStalled: 1 << 8,
             };
 
             const BUTTONS = [
@@ -2089,7 +2092,17 @@
                 return payload;
             }
 
-            function parseStatusReport(reportId, data) {
+            let staleTimer;
+            function clearLiveStatus() {
+                clearTimeout(staleTimer);
+                const neutral = statusJsonToPayload({ version: 3 });
+                parseStatusReport(REPORT_ID, neutral, true);
+                ids.sequence.textContent = "-";
+                ids.outputReportsPerSecond.textContent = "-";
+                ids.timingWarning.textContent = "No live status";
+            }
+
+            function parseStatusReport(reportId, data, stale = false) {
                 if (reportId !== REPORT_ID || data.byteLength < 63) {
                     return;
                 }
@@ -2107,6 +2120,14 @@
                     return;
                 }
                 const flags = v.getUint16(18, true);
+                if (!stale) {
+                    clearTimeout(staleTimer);
+                    staleTimer = setTimeout(clearLiveStatus, 1500);
+                }
+                ids.timingWarning.textContent = [
+                    flags & FLAGS.inputTimeout ? "Input timeout" : "",
+                    flags & FLAGS.outputStalled ? "USB output pending ≥ 5 ms" : "",
+                ].filter(Boolean).join(" · ");
                 const buttonMask = v.getBigUint64(4, true);
                 const leftX = v.getUint8(12);
                 const leftY = v.getUint8(13);
@@ -2190,30 +2211,29 @@
                 const statusBusyCount = v.getUint8(62);
                 const timedOutputIsMouse =
                     (flags & FLAGS.timedOutputMouse) !== 0;
-                // Mouse reports are intentionally sparse when no whole-pixel
-                // movement, wheel delta, or button change is available. A long
-                // completion interval with normal input-to-USB latency therefore
-                // represents an idle-stream restart, not a queued USB stall.
-                const mouseIdleLast =
-                    timedOutputIsMouse &&
-                    outputIntervalLast >= MOUSE_IDLE_GAP_THRESHOLD_US &&
-                    inputToOutputLast < MOUSE_ACTIVE_LATENCY_THRESHOLD_US &&
-                    outputTransferFailureCount === 0;
-                const mouseIdleWindow =
-                    timedOutputIsMouse &&
-                    outputIntervalMax >= MOUSE_IDLE_GAP_THRESHOLD_US &&
+                // Last values persist across empty windows. Only maxima reset.
+                const canBeIdle = timedOutputIsMouse &&
+                    inputIntervalMax > 0 && !inputLateCount && !invalidInputCount &&
+                    !(flags & (FLAGS.inputTimeout | FLAGS.outputStalled)) &&
+                    inputToOutputMax > 0 &&
                     inputToOutputMax < MOUSE_ACTIVE_LATENCY_THRESHOLD_US &&
                     outputTransferFailureCount === 0;
-                ids.inputIntervalLast.textContent = `${inputIntervalLast} us`;
+                const mouseIdleLast =
+                    canBeIdle && outputIntervalMax > 0 &&
+                    outputIntervalLast >= MOUSE_IDLE_GAP_THRESHOLD_US &&
+                    inputToOutputLast < MOUSE_ACTIVE_LATENCY_THRESHOLD_US;
+                const mouseIdleWindow =
+                    canBeIdle && outputIntervalMax >= MOUSE_IDLE_GAP_THRESHOLD_US;
+                ids.inputIntervalLast.textContent = inputIntervalMax ? `${inputIntervalLast} us` : "-";
                 ids.inputIntervalMax.textContent = `${inputIntervalMax} us`;
                 ids.callbackDurationMax.textContent = `${callbackDurationMax} us`;
-                ids.outputIntervalLast.textContent = mouseIdleLast
+                ids.outputIntervalLast.textContent = !outputIntervalMax ? "-" : mouseIdleLast
                     ? "idle"
                     : `${outputIntervalLast} us`;
                 ids.outputIntervalMax.textContent = mouseIdleWindow
                     ? "idle"
                     : `${outputIntervalMax} us`;
-                ids.inputToOutputLast.textContent = `${inputToOutputLast} us`;
+                ids.inputToOutputLast.textContent = inputToOutputMax ? `${inputToOutputLast} us` : "-";
                 ids.inputToOutputMax.textContent = `${inputToOutputMax} us`;
                 ids.outputReportsPerSecond.textContent =
                     `${outputReportsPerSecond} Hz`;
@@ -2230,12 +2250,12 @@
                           ? "Output (Gamepad)"
                           : "Output";
                 updateTimingStats({
-                    inputLast: inputIntervalLast,
+                    inputLast: inputIntervalMax ? inputIntervalLast : 0,
                     inputMax: inputIntervalMax,
                     callbackMax: callbackDurationMax,
-                    outputLast: mouseIdleLast ? 0 : outputIntervalLast,
+                    outputLast: mouseIdleLast || !outputIntervalMax ? 0 : outputIntervalLast,
                     outputMax: mouseIdleWindow ? 0 : outputIntervalMax,
-                    latencyLast: inputToOutputLast,
+                    latencyLast: inputToOutputMax ? inputToOutputLast : 0,
                     latencyMax: inputToOutputMax,
                     lateCount: inputLateCount,
                     outputBusyCount: outputQueueBusyCount,
@@ -2278,6 +2298,7 @@
                 text = "Device disconnected. Waiting for reconnect...",
             ) {
                 state.device = null;
+                clearLiveStatus();
                 ids.connection.textContent = text;
                 ids.connect.textContent = "Connect";
                 ids.connect.disabled = false;
@@ -2388,6 +2409,7 @@
                     }
                 });
                 source.addEventListener("error", () => {
+                    clearLiveStatus();
                     ids.connection.textContent =
                         "Waiting for Status Bridge events...";
                 });

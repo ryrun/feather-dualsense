@@ -154,7 +154,7 @@ uint8_t const kDescHidStatus[] = {
 
 // Exact Stadia Controller Rev. A HID descriptor.
 // Report ID 3, 10-byte input payload:
-//   [0] hat(4)+pad(4)  [1] buttons1  [2] buttons2(6)+pad  [3-6] LX/LY/RX/RY
+//   [0] hat(4)+pad(4)  [1] buttons1  [2] buttons2(7)+pad  [3-6] LX/LY/RX/RY
 //   [7] brake/L2  [8] accel/R2  [9] consumer(3)+pad(5)
 uint8_t const kDescHidGamepad[] = {
     0x05, 0x01,                    // Usage Page (Generic Desktop Ctrls)

@@ -75,7 +75,6 @@ type timingInfo struct {
 type hub struct {
 	mu      sync.Mutex
 	clients map[chan []byte]struct{}
-	latest  []byte
 }
 
 func newHub() *hub {
@@ -86,9 +85,6 @@ func (h *hub) add() chan []byte {
 	ch := make(chan []byte, 8)
 	h.mu.Lock()
 	h.clients[ch] = struct{}{}
-	if h.latest != nil {
-		ch <- h.latest
-	}
 	h.mu.Unlock()
 	return ch
 }
@@ -102,7 +98,6 @@ func (h *hub) remove(ch chan []byte) {
 
 func (h *hub) publish(message []byte) {
 	h.mu.Lock()
-	h.latest = message
 	for ch := range h.clients {
 		select {
 		case ch <- message:
