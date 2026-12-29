@@ -786,12 +786,12 @@
                 { bit: 36, id: "fn2", label: "Fn2" },
             ];
 
-            const SHELL = "#f4f5f8";
-            const GRAPHITE = "#272a32";
-            const RUBBER = "#393d47";
-            const SEAM = "#11141d";
-            const SILVER = "#989faa";
-            const LIGHT_BAR = "#68bcff";
+            const SHELL = "#f3f5fa";
+            const GRAPHITE = "#171b27";
+            const RUBBER = "#373b43";
+            const SEAM = "#090b12";
+            const SILVER = "#bac1ce";
+            const LIGHT_BAR = "#477cff";
 
             const ids = Object.fromEntries(
                 [...document.querySelectorAll("[id]")].map((el) => [el.id, el]),
@@ -904,32 +904,33 @@
                 });
             }
 
+            // The Edge's touch surface has a fine, repeating pattern. Use a
+            // single tile (with mipmaps) rather than a mesh per symbol.
             function makeTouchPadMaterial() {
-                const textureCanvas = document.createElement("canvas");
-                textureCanvas.width = 96;
-                textureCanvas.height = 96;
-                const ctx = textureCanvas.getContext("2d");
+                const canvas = document.createElement("canvas");
+                canvas.width = canvas.height = 128;
+                const ctx = canvas.getContext("2d");
                 ctx.fillStyle = "#fff";
-                ctx.fillRect(0, 0, textureCanvas.width, textureCanvas.height);
-                ctx.strokeStyle = "rgba(160, 160, 160, 0.34)";
-                ctx.lineWidth = 1;
-                for (let y = -96; y < 192; y += 12) {
-                    ctx.beginPath();
-                    ctx.moveTo(-8, y);
-                    ctx.lineTo(104, y + 112);
-                    ctx.stroke();
-                }
-                const map = new THREE.CanvasTexture(textureCanvas);
-                map.wrapS = THREE.RepeatWrapping;
-                map.wrapT = THREE.RepeatWrapping;
-                map.repeat.set(2, 2);
-                map.colorSpace = THREE.SRGBColorSpace;
-
+                ctx.fillRect(0, 0, 128, 128);
+                ctx.strokeStyle = "#707070";
+                ctx.lineWidth = 5;
+                ctx.strokeRect(17, 17, 30, 30);
+                ctx.beginPath();
+                ctx.arc(96, 96, 16, 0, Math.PI * 2);
+                ctx.moveTo(96, 13);
+                ctx.lineTo(114, 46);
+                ctx.lineTo(78, 46);
+                ctx.closePath();
+                ctx.moveTo(18, 82);
+                ctx.lineTo(46, 110);
+                ctx.moveTo(18, 110);
+                ctx.lineTo(46, 82);
+                ctx.stroke();
+                const map = new THREE.CanvasTexture(canvas);
+                map.wrapS = map.wrapT = THREE.RepeatWrapping;
+                map.repeat.set(4.5, 4.5);
                 return new THREE.MeshStandardMaterial({
-                    color: SHELL,
-                    map,
-                    roughness: 0.98,
-                    metalness: 0.02,
+                    color: GRAPHITE, map, roughness: 0.51,
                 });
             }
 
@@ -1267,24 +1268,133 @@
                 return bevel(outline, 0.51, 0.23);
             }
 
+            // Cross-sections of one white grip, from shoulder to tip. Round
+            // the palm side more than the button deck. Mirror for the left.
             function gripGeometry() {
-                const outline = new THREE.Shape();
-                outline.moveTo(1.74, 1.92);
-                outline.bezierCurveTo(2.25, 1.98, 2.81, 1.88, 2.99, 1.52);
-                outline.bezierCurveTo(3.59, 0.36, 3.82, -1.53, 3.48, -2.38);
-                outline.bezierCurveTo(3.39, -2.59, 3.07, -2.62, 3.01, -2.32);
-                outline.bezierCurveTo(2.82, -1.45, 2.34, -0.24, 1.66, 0.46);
-                outline.bezierCurveTo(1.47, 0.67, 1.62, 1.63, 1.74, 1.92);
-                const geometry = bevel(outline, 0.59, 0.119);
-                // Sweep the grip tips back and soften the outer shoulders.
-                const p = geometry.attributes.position;
-                for (let i = 0; i < p.count; i++) {
-                    const tip = Math.max(0, -p.getY(i));
-                    const rim = Math.max(0, p.getX(i) - 2.6);
-                    p.setZ(i, p.getZ(i) - 0.072 * tip ** 2 - 0.078 * rim ** 2);
+                const sections = [
+                    // height, inner edge, outer edge, front, back
+                    [2.02, 1.77, 1.89, 0.21, -0.07],
+                    [1.95, 1.64, 2.45, 0.44, -0.41],
+                    [1.77, 1.58, 2.98, 0.51, -0.57],
+                    [1.42, 1.50, 3.19, 0.55, -0.62],
+                    [0.87, 1.38, 3.43, 0.55, -0.69],
+                    [0.57, 1.39, 3.53, 0.55, -0.72],
+                    [0.14, 1.66, 3.64, 0.54, -0.78],
+                    [-0.48, 2.08, 3.74, 0.51, -0.88],
+                    [-1.25, 2.48, 3.78, 0.42, -1.02],
+                    [-1.98, 2.75, 3.68, 0.24, -1.08],
+                    [-2.49, 2.91, 3.49, 0.04, -1.02],
+                    [-2.66, 2.99, 3.28, -0.15, -0.81],
+                    [-2.71, 3.04, 3.12, -0.37, -0.59],
+                ];
+                const contours = sections.map(([y, a, b, front, back]) => {
+                    const w = b - a;
+                    const h = front - back;
+                    return new THREE.CatmullRomCurve3([
+                        [0, 0.72], [0.037, 0.96], [0.2, 1], [0.59, 1],
+                        [0.83, 0.95], [0.95, 0.82], [1, 0.56], [0.96, 0.24],
+                        [0.75, 0.04], [0.39, 0], [0.07, 0.15],
+                    ].map(([u, v]) => new THREE.Vector3(a + u * w, y, back + v * h)), true);
+                });
+                const points = [], indices = [];
+                const rows = 60, cols = 48;
+                for (let col = 0; col < cols; col++) {
+                    const curve = new THREE.CatmullRomCurve3(
+                        contours.map(c => c.getPoint(col / cols)),
+                    );
+                    points.push(...curve.getPoints(rows));
+                    const next = ((col + 1) % cols) * (rows + 1);
+                    for (let row = 0; row < rows; row++) {
+                        const a = col * (rows + 1) + row, b = next + row;
+                        indices.push(a, a + 1, b, b, a + 1, b + 1);
+                    }
                 }
+                for (let col = 1; col < cols - 1; col++) {
+                    const a = col * (rows + 1), b = a + rows + 1;
+                    indices.push(0, a, b, rows, b + rows, a + rows);
+                }
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                geometry.setIndex(indices);
                 geometry.computeVertexNormals();
                 return geometry;
+            }
+
+            // Printed legends stay attached to their button when the gyro
+            // turns the controller, without tinting the button highlight.
+            function legend(button, text, y, z, width) {
+                const canvas = document.createElement("canvas");
+                canvas.width = 128;
+                canvas.height = 64;
+                const ctx = canvas.getContext("2d");
+                ctx.font = "bold 56px Arial, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillStyle = "#eef1fa";
+                ctx.shadowColor = "#070b15";
+                ctx.shadowBlur = 6;
+                ctx.fillText(text, 64, 52);
+                const map = new THREE.CanvasTexture(canvas);
+                map.colorSpace = THREE.SRGBColorSpace;
+                part(button, new THREE.PlaneGeometry(width, width / 2),
+                    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+                    0, y, z);
+            }
+
+            // The camera looks down onto the face. Deliberately fan the
+            // shoulder rows and rear levers out past the shell silhouette.
+            function addEdgeControls(model, dark) {
+                const shoulder = pill(1.09, 0.53, 0.34, 0.085);
+                const trigger = pill(0.94, 0.86, 0.39, 0.13);
+                const menu = pill(0.165, 0.32, 0.073, 0.03);
+                const fn = new THREE.Shape();
+                fn.moveTo(-0.25, 0.16);
+                fn.lineTo(0.25, 0.16);
+                fn.lineTo(0.193, -0.126);
+                fn.quadraticCurveTo(0, -0.19, -0.193, -0.126);
+                const tab = bevel(fn, 0.14, 0.032);
+                const lever = new THREE.Shape();
+                lever.moveTo(-0.12, 0.36);
+                lever.lineTo(0.15, 0.36);
+                lever.bezierCurveTo(0.25, 0.17, 0.27, -0.32, 0.12, -0.49);
+                lever.quadraticCurveTo(-0.04, -0.61, -0.17, -0.46);
+                lever.bezierCurveTo(-0.32, -0.22, -0.14, 0.04, -0.12, 0.36);
+                const paddle = bevel(lever, 0.14, 0.062);
+                const grooves = new THREE.BoxGeometry(0.38, 0.014, 0.009);
+                const dash = pill(0.105, 0.014, 0.005, 0.003);
+                for (const side of [-1, 1]) {
+                    const left = side < 0;
+                    const x = side * 2.28;
+                    const angle = -side * 0.17;
+                    const rear = control(model, left ? "l2Button" : "r2Button",
+                        trigger, RUBBER, x, 2.505, -0.46);
+                    rear.rotation.z = angle;
+                    legend(rear, left ? "L2" : "R2", 0.18, 0.524, 0.48);
+                    const front = control(model, left ? "l1" : "r1",
+                        shoulder, GRAPHITE, x, 2.105, 0.025);
+                    front.rotation.z = angle;
+                    part(front, pill(1.13, 0.655, 0.10, 0.09), dark, 0, 0.025, 0.08);
+                    legend(front, left ? "L1" : "R1", 0.032, 0.429, 0.48);
+                    const back = control(model, left ? "leftPaddle" : "rightPaddle",
+                        paddle, SILVER, side * 1.87, -1.39, -0.62);
+                    back.scale.x = side;
+                    back.rotation.z = side * 0.34;
+                    back.material.roughness = 0.31;
+                    back.material.metalness = 0.34;
+                    const button = control(model, left ? "fn1" : "fn2",
+                        tab, RUBBER, side * 1.15, -1.19, 0.018);
+                    for (let i = -2; i <= 2; i++) {
+                        part(button, grooves, dark, 0, i * 0.046, 0.173).scale.x = 1 + i * 0.055;
+                    }
+                    legend(button, "Fn", -0.008, 0.18, 0.356);
+                    const key = control(model, left ? "create" : "options",
+                        menu, SHELL, side * 1.77, 1.48, 0.558);
+                    key.rotation.z = angle;
+                    part(key, pill(0.209, 0.368, 0.032, 0.03), dark, 0, 0, -0.055);
+                    for (let i = -1; i <= 1; i++) {
+                        const line = part(key, dash, dark, left ? i * 0.06 : 0,
+                            0.253 + (left ? 0 : i * 0.034), 0.015);
+                        if (left) line.rotation.z = Math.PI / 2 - i * 0.48;
+                    }
+                }
             }
 
             function buildController(parent) {
@@ -1293,69 +1403,51 @@
                 parent.add(model);
                 const dark = makeMaterial(SEAM);
                 const white = makeMaterial(SHELL);
-                const ink = makeMaterial("#515966");
+                const ink = makeMaterial(SILVER);
                 const shell = shellGeometry();
                 const p = shell.attributes.position;
                 for (let i = 0; i < p.count; i++) {
-                    p.setZ(i, p.getZ(i) - 0.1 * Math.max(0, -p.getY(i)) ** 2);
+                    const tip = Math.max(0, -p.getY(i));
+                    // Tuck the black insert behind the swept handle ends.
+                    p.setZ(i, p.getZ(i) - 0.125 * tip ** 2);
                 }
                 shell.computeVertexNormals();
-                part(model, shell, makeMaterial(GRAPHITE), 0, 0, -0.39);
+                const fascia = makeMaterial(GRAPHITE);
+                fascia.roughness = 0.39;
+                part(model, shell, fascia, 0, 0, -0.39);
 
                 const grip = gripGeometry();
-                const shoulder = pill(1.13, 0.48, 0.27, 0.075);
-                const trigger = pill(0.94, 0.84, 0.32, 0.105);
-                const fn = pill(0.67, 0.28, 0.26, 0.045);
-                const paddle = pill(0.45, 1.17, 0.21, 0.08);
-                const menu = pill(0.15, 0.36, 0.085, 0.024);
                 for (const side of [-1, 1]) {
-                    const left = side < 0;
-                    part(model, grip, white, 0, 0, -0.18).scale.x = side;
-                    const x = side * 2.26;
-                    control(model, left ? "l2Button" : "r2Button", trigger,
-                        RUBBER, x, 2.32, -0.4).rotation.z = -side * 0.16;
-                    control(model, left ? "l1" : "r1", shoulder,
-                        SILVER, x, 2.03, -0.03).rotation.z = -side * 0.16;
-                    control(model, left ? "leftPaddle" : "rightPaddle", paddle,
-                        SILVER, side * 1.86, -1.05, -0.56).rotation.z = side * 0.41;
-                    control(model, left ? "fn1" : "fn2", fn,
-                        SILVER, side * 1.17, -1.1, -0.04);
-                    const button = control(model, left ? "create" : "options", menu,
-                        RUBBER, side * 1.85, 1.56, 0.53);
-                    button.rotation.z = -side * 0.14;
-                    createStick(model, left ? "l3" : "r3", side * 1.19, dark);
+                    part(model, grip, white).scale.x = side;
+                    createStick(model, side < 0 ? "l3" : "r3", side * 1.15, dark);
                 }
+                addEdgeControls(model, dark);
 
                 const pad = new THREE.Shape();
-                pad.moveTo(-1.46, 1.92);
-                pad.quadraticCurveTo(0, 2.06, 1.46, 1.92);
-                pad.quadraticCurveTo(1.59, 1.91, 1.56, 1.75);
-                pad.lineTo(1.35, 0.75);
-                pad.quadraticCurveTo(1.29, 0.53, 1.04, 0.53);
-                pad.lineTo(-1.04, 0.53);
-                pad.quadraticCurveTo(-1.29, 0.53, -1.35, 0.75);
-                pad.lineTo(-1.56, 1.75);
-                pad.quadraticCurveTo(-1.59, 1.91, -1.46, 1.92);
-                part(model, bevel(pad, 0.04, 0.076),
-                    new THREE.MeshBasicMaterial({ color: LIGHT_BAR }), 0, 0, 0.35);
-                createTouchPointMeshes(control(model, "touchpad", bevel(pad, 0.1, 0.04),
-                    SHELL, 0, 0, 0.39));
+                pad.moveTo(-1.40, 1.92);
+                pad.quadraticCurveTo(0, 2.06, 1.40, 1.92);
+                pad.quadraticCurveTo(1.52, 1.91, 1.49, 1.75);
+                pad.lineTo(1.285, 0.75);
+                pad.quadraticCurveTo(1.23, 0.465, 1.04, 0.465);
+                pad.lineTo(-1.04, 0.465);
+                pad.quadraticCurveTo(-1.23, 0.465, -1.285, 0.75);
+                pad.lineTo(-1.49, 1.75);
+                pad.quadraticCurveTo(-1.52, 1.91, -1.40, 1.92);
+                const bar = part(model, bevel(pad, 0.064, 0.095),
+                    new THREE.MeshBasicMaterial({ color: LIGHT_BAR }), 0, 0.095, 0.35);
+                bar.scale.y = 0.935;
+                const padButton = control(model, "touchpad", bevel(pad, 0.1, 0.04),
+                    GRAPHITE, 0, 0, 0.455);
+                part(padButton, pill(0.145, 0.032, 0.004, 0.01), white, 0, 0.55, 0.141);
+                createTouchPointMeshes(padButton);
 
                 const vent = new THREE.CircleGeometry(0.035, 12);
                 for (let i = -4; i <= 4; i++) {
                     part(model, vent, dark, i * 0.081, i % 2 ? 0.19 : 0.305, 0.353);
                 }
-                const home = control(model, "ps", pill(0.45, 0.33, 0.065, 0.04),
+                const home = control(model, "ps", pill(0.5, 0.33, 0.045, 0.055),
                     RUBBER, 0, -0.18, 0.36);
-                const icon = new THREE.Shape();
-                icon.moveTo(-0.1, 0.005);
-                icon.lineTo(0, 0.09);
-                icon.lineTo(0.1, 0.005);
-                icon.lineTo(0.08, 0.005);
-                icon.lineTo(0.08, -0.075);
-                icon.lineTo(-0.08, -0.075);
-                icon.lineTo(-0.08, 0.005);
-                part(home, new THREE.ShapeGeometry(icon), white, 0, 0, 0.107);
+                legend(home, "PS", 0, 0.104, 0.44);
                 control(model, "mute", pill(0.38, 0.09, 0.04, 0.018),
                     SILVER, 0, -0.64, 0.33);
                 createFaceButtons(model, dark, ink);
@@ -1381,10 +1473,11 @@
                 for (let i = 0; i < 4; i++) {
                     const angle = i * Math.PI / 2;
                     const dx = Math.sin(angle), dy = Math.cos(angle);
-                    const x = 2.455 + dx * 0.51, y = 0.85 + dy * 0.51;
-                    const z = 0.538 - Math.max(0, dx) * 0.014;
+                    const x = 2.29 + dx * 0.54, y = 0.685 + dy * 0.54;
+                    const z = 0.566;
                     part(model, recess, dark, x, y, z - 0.022);
-                    const face = control(model, faces[i], cap, SHELL, x, y, z);
+                    const face = control(model, faces[i], cap, GRAPHITE, x, y, z);
+                    face.material.roughness = 0.35;
                     if (faces[i] === "cross") {
                         for (const sign of [-1, 1]) {
                             part(face, stroke, ink, 0, 0, 0.128).rotation.z = sign * Math.PI / 4;
@@ -1395,17 +1488,21 @@
                         part(face, new THREE.RingGeometry(radius - 0.031, radius, segments),
                             ink, 0, 0, 0.128).rotation.z = segments === 4 ? Math.PI / 4 : Math.PI / 2;
                     }
-                    const key = control(model, directions[i], dpad, RUBBER,
-                        -2.455 + dx * 0.287, 0.85 + dy * 0.287, 0.53);
+                    const key = control(model, directions[i], dpad, GRAPHITE,
+                        -2.29 + dx * 0.31, 0.685 + dy * 0.31, 0.56);
                     key.rotation.z = -angle;
-                    part(key, mark, makeMaterial(SILVER), 0, 0.072, 0.115).rotation.z = Math.PI / 2;
+                    part(key, mark, ink, 0, 0.072, 0.115).rotation.z = Math.PI / 2;
                 }
             }
 
             function createStick(model, id, x, dark) {
                 const y = -0.23;
-                part(model, turned([[0, 0], [0.64, 0], [0.63, 0.09], [0.56, 0.14],
-                    [0.5, 0.145], [0.45, 0.08], [0, 0.07]]), dark, x, y, 0.335);
+                const collar = makeMaterial(RUBBER);
+                collar.roughness = 0.36;
+                part(model, turned([[0, 0], [0.65, 0], [0.61, 0.09], [0.56, 0.14],
+                    [0.5, 0.145], [0.45, 0.08], [0, 0.07]]), collar, x, y, 0.335);
+                part(model, turned([[0, 0], [0.56, 0], [0.535, 0.023], [0.5, 0.026],
+                    [0.43, 0.01], [0, 0.01]]), dark, x, y, 0.475);
                 const pivot = new THREE.Group();
                 pivot.position.set(x, y, 0.36);
                 model.add(pivot);
@@ -1415,6 +1512,7 @@
                 const cap = control(pivot, id, turned([[0, 0], [0.35, 0], [0.436, 0.06],
                     [0.45, 0.144], [0.42, 0.181], [0.35, 0.19], [0.32, 0.169],
                     [0.295, 0.154], [0, 0.145]]), RUBBER, 0, 0, 0.49);
+                part(cap, new THREE.TorusGeometry(0.323, 0.009, 6, 48), dark, 0, 0, 0.172);
                 const ring = createStickRingMesh(cap);
                 state.sceneStickRings.set(id, ring);
             }
@@ -1633,7 +1731,7 @@
                     const height = ids.sceneCanvas.clientHeight || 1;
                     renderer.setSize(width, height, false);
                     camera.aspect = width / height;
-                    camera.zoom = Math.min(1.13, camera.aspect * 0.95);
+                    camera.zoom = Math.min(1.06, camera.aspect * 0.94);
                     camera.updateProjectionMatrix();
                 };
                 window.addEventListener("resize", resize);
