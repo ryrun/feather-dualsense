@@ -680,7 +680,7 @@
                             </tr>
                         </tbody>
                     </table>
-                    <small>Min, Avg and Median use one Last sample per active status window. Median uses up to 600 samples. Status Gaps counts missing status reports, not gameplay inputs.</small>
+                    <small>Timing resets when switching between mouse and gamepad output. Min, Avg and Median use one Last sample per active status window. Median uses up to 600 samples. Status Gaps counts missing status reports, not gameplay inputs.</small>
                 </section>
 
                 <section>
@@ -736,6 +736,7 @@
                 timedOutputGamepad: 1 << 6,
                 inputTimeout: 1 << 7,
                 outputStalled: 1 << 8,
+                sequenceStart: 1 << 9,
             };
 
             const BUTTONS = [
@@ -855,6 +856,7 @@
                     outputFailureTotal: 0,
                     invalidInputTotal: 0,
                     busyTotal: 0,
+                    outputKind: 0,
                     previousSequence: null,
                     previousController: null,
                     gapTotal: 0,
@@ -874,6 +876,7 @@
             const TOUCH_TRAIL_MIN_DISTANCE = 0.008;
             const TOUCH_TRAIL_MAX_OPACITY = 0.46;
             const TIMING_MEDIAN_SAMPLE_LIMIT = 600;
+            const STATUS_STALE_MS = 1500;
             const MOUSE_IDLE_GAP_THRESHOLD_US = 5000;
             const MOUSE_ACTIVE_LATENCY_THRESHOLD_US = 2500;
 
@@ -2104,14 +2107,23 @@
                 return payload;
             }
 
-            function trackSequence(sequence, controller) {
+            function trackSequence(sequence, controller, flags) {
+                const kind = flags & (FLAGS.timedOutputMouse | FLAGS.timedOutputGamepad);
+                // Disconnected and pre-input packets have no output kind. Keep
+                // the last known kind across them and the stale-stream timeout.
+                if (kind && state.timing.outputKind && kind !== state.timing.outputKind) {
+                    resetTimingStats();
+                }
                 const timing = state.timing;
+                if (kind) timing.outputKind = kind;
                 let missing = 0;
-                if (timing.previousSequence !== null &&
+                if (!(flags & FLAGS.sequenceStart) &&
+                    timing.previousSequence !== null &&
                     timing.previousController === controller) {
-                    // Unsigned 16-bit wrap; treat backwards jumps as resets.
+                    // Bound implausible gaps if the start marker was lost or
+                    // the firmware predates it. Full-speed polls are at most 1/ms.
                     const delta = (sequence - timing.previousSequence) & 0xffff;
-                    if (delta > 1 && delta < 0x8000) missing = delta - 1;
+                    if (delta > 1 && delta <= STATUS_STALE_MS) missing = delta - 1;
                 }
                 timing.previousSequence = sequence;
                 timing.previousController = controller;
@@ -2151,9 +2163,9 @@
                 }
                 const flags = v.getUint16(18, true);
                 if (!stale) {
-                    trackSequence(v.getUint16(2, true), v.getUint8(1));
+                    trackSequence(v.getUint16(2, true), v.getUint8(1), flags);
                     clearTimeout(staleTimer);
-                    staleTimer = setTimeout(clearLiveStatus, 1500);
+                    staleTimer = setTimeout(clearLiveStatus, STATUS_STALE_MS);
                 }
                 ids.timingWarning.textContent = [
                     flags & FLAGS.inputTimeout ? "Input timeout" : "",

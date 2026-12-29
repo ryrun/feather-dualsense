@@ -15,6 +15,7 @@ constexpr uint32_t kOutputRateWindowUs = 1000000u;
 constexpr uint16_t kLateInputThresholdUs = 1500;
 
 Report g_report = {};
+bool g_sequence_start = true;
 uint32_t g_last_send_us = 0;
 uint32_t g_last_input_us = 0;
 uint16_t g_interval_last_us = 0;
@@ -115,6 +116,10 @@ void Task() {
     return;
   }
   Report report = g_report;
+  // Only a new stream, not the normal 16-bit wrap, resets gap tracking.
+  if (g_sequence_start) {
+    report.flags |= kFlagSequenceStart;
+  }
   // A missing completion cannot be observed by the failure callback alone.
   if (g_output_pending && now - g_output_queued_us >= 5000u) {
     report.flags |= kFlagOutputStalled;
@@ -135,6 +140,7 @@ void Task() {
   report.status_send_busy_count = g_status_send_busy_count;
   if (device_out::QueueStatus(reinterpret_cast<uint8_t const*>(&report),
                               sizeof(report))) {
+    g_sequence_start = false;
     g_report.sequence = report.sequence;
     g_last_send_us = now;
     ResetTimingWindow();
@@ -146,6 +152,7 @@ void Task() {
 void SetConnected(ControllerType type) {
   const uint32_t now = time_us_32();
   ResetPayload();
+  g_sequence_start = true;
   g_last_input_us = 0;
   g_interval_last_us = 0;
   ResetTimingWindow();
@@ -157,6 +164,7 @@ void SetConnected(ControllerType type) {
 void SetDisconnected() {
   const uint32_t now = time_us_32();
   ResetPayload();
+  g_sequence_start = true;
   g_last_input_us = 0;
   g_interval_last_us = 0;
   ResetTimingWindow();

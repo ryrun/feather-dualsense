@@ -157,10 +157,11 @@ Status flags:
 | 6 | Timed primary gameplay output is the gamepad endpoint |
 | 7 | No valid input for 100 ms after receiving input. Controls are released until the next valid report. |
 | 8 | Primary output has been queued for at least 5 ms at the time of this status sample. This indicates a delay, not a confirmed transfer failure. |
+| 9 | First status report after boot or controller connection/disconnection. Restarts sequence tracking, unlike normal 16-bit wraparound. |
 
-During USB suspend, the firmware discards relative motion and scroll data. A busy endpoint during normal operation still accumulates motion. If TinyUSB reports a failed gameplay transfer, the firmware retries the current absolute state without replaying previously queued motion. The failure counter covers only the primary timed endpoint. Wired input requires report ID `0x01` and at least 41 bytes.
+During USB suspend, the firmware discards relative motion and scroll data. A busy endpoint during normal operation still accumulates motion. After USB reconfiguration or when TinyUSB reports a failed gameplay transfer, the firmware resends the current absolute state without replaying previously queued motion. The failure counter covers only reported failures on the primary timed endpoint, not bus resets. Wired input requires report ID `0x01` and at least 41 bytes.
 
-The overlay skips repeated last values in empty timing windows and clears live controls after 1.5 seconds without status updates. Session statistics are retained. Min and Avg use sampled Last values, and Median uses up to 600 recent samples. Status Gaps estimates missing status reports from the 16-bit sequence counter, not dropped gameplay inputs. A controller type change, stale stream or manual timing reset starts a new sequence baseline. Missing status windows can make totals and peaks incomplete.
+The overlay skips repeated last values in empty timing windows and clears live controls after 1.5 seconds without status updates. Session statistics survive a reconnect but reset when the timed output changes between mouse and gamepad. Min and Avg use sampled Last values, and Median uses up to 600 recent samples. Status Gaps estimates missing status reports from the 16-bit sequence counter, not dropped gameplay inputs. A controller type change, stale stream, timing reset or sequence jump larger than 1500 reports starts a new sequence baseline. Missing status windows can make totals and peaks incomplete.
 
 `gyro_mouse_armed` is set while the touchpad is touched in KBM or Hybrid profile. `gyro_stick_armed` is set while the touchpad is touched in Gyro Stick profile. Gyro and accelerometer fields are raw DualSense values. The primary timed output is the mouse in KBM profile and the gamepad in Gamepad, Hybrid, and Gyro Stick profiles. Output completion values come from TinyUSB's actual transfer-completion callback rather than from queue acceptance. The one-byte counters saturate at 255 within a status window and reset after a successful status report.
 
@@ -307,7 +308,7 @@ Axis scale factors: X = 1.0, Y = 0.7.
 
 Perform a **full-width touchpad swipe** (single finger from one edge to the other, ≥ ~80 % of pad width) to switch profiles. Left→right selects the next profile; right→left selects the previous profile. The default order is KBM, Gamepad, and Hybrid. If `FEATHER_GYRO_STICK_PROFILE` is enabled at configure time, Gyro Stick profile is added after Hybrid. The selected profile is saved to flash and the board reboots so the USB HID interfaces match the profile.
 
-The swipe gesture works in all profiles. A second finger on the pad at any point during the swipe cancels it.
+The swipe gesture works in all profiles. A second finger or a change in touch ID cancels the gesture until all fingers lift. Before rebooting, the firmware services USB for 20 ms to retry neutral reports on busy endpoints.
 
 ## Local Build
 

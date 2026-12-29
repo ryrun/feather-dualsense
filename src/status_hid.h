@@ -32,6 +32,7 @@ enum Flags : uint16_t {
   kFlagTimedOutputGamepad = 1u << 6,
   kFlagInputTimeout = 1u << 7,
   kFlagOutputStalled = 1u << 8,
+  kFlagSequenceStart = 1u << 9,
 };
 
 struct TouchPoint {

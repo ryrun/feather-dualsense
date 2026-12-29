@@ -30,6 +30,9 @@ constexpr uint kStatusLedPin = PICO_DEFAULT_LED_PIN;
 // second touch point at bytes 37-40. Shorter transfers must not replace the
 // last valid controller state with partial or neutral data.
 constexpr uint16_t kMinDualSenseInputReportSize = 41;
+constexpr uint32_t kModeSwitchReleaseUs = 20000;
+
+enum class SwipeState : uint8_t { kIdle, kTracking, kCancelled };
 
 struct ActiveController {
   bool active;
@@ -66,7 +69,8 @@ struct ActiveController {
   bool touchpad_clicked;
   uint8_t touchpad_zone;
   // Full-width single-finger swipe gesture state (left→right or right→left).
-  bool swipe_finger_down;
+  SwipeState swipe_state;
+  uint8_t swipe_id;
   uint16_t swipe_start_x;
   uint16_t swipe_current_x;
   bool keyboard_pending;
@@ -150,7 +154,7 @@ void ClearInputState() {
 #endif
   g_controller.touchpad_clicked = false;
   g_controller.touchpad_zone = 0;
-  g_controller.swipe_finger_down = false;
+  g_controller.swipe_state = SwipeState::kIdle;
   g_controller.keyboard_pending = false;
   g_controller.mouse_pending = false;
   g_controller.gamepad_pending = false;
@@ -192,21 +196,6 @@ void DisconnectController() {
   ResetState();
   SetControllerLed(false);
   status_hid::SetDisconnected();
-}
-
-void QueueKeyboardMouseClear() {
-  memset(&g_controller.keyboard, 0, sizeof(g_controller.keyboard));
-  memset(&g_controller.mouse, 0, sizeof(g_controller.mouse));
-  g_controller.keyboard_pending = true;
-  g_controller.mouse_pending = true;
-  g_controller.keyboard_source_input_us = 0;
-  g_controller.mouse_source_input_us = 0;
-}
-
-void QueueGamepadClear() {
-  g_controller.gamepad = NeutralGamepadReport();
-  g_controller.gamepad_pending = true;
-  g_controller.gamepad_source_input_us = 0;
 }
 
 void QueueLightbar(uint8_t r, uint8_t g, uint8_t b) {
@@ -874,21 +863,31 @@ uint64_t ParseRightStickButtons(uint8_t const* report, uint16_t len) {
 
 // Detects a full-width single-finger swipe for mode switching.
 // Trigger: one finger starts within SWIPE_GESTURE_EDGE_MARGIN px of either
-// edge and ends past the opposite edge threshold. Second finger cancels.
+// edge and ends past the opposite edge threshold. After cancellation the
+// entire pad must be released before a new swipe can start.
 SwipeDirection ParseSwipeGesture(const TouchState& touch) {
-  if (touch.point[1].active) {
-    g_controller.swipe_finger_down = false;
+  if (touch.any_active) {
+    const TouchPoint& finger = touch.point[0];
+    if (touch.point[1].active) {
+      g_controller.swipe_state = SwipeState::kCancelled;
+    } else if (g_controller.swipe_state == SwipeState::kIdle) {
+      g_controller.swipe_state = SwipeState::kTracking;
+      g_controller.swipe_id = finger.id;
+      g_controller.swipe_start_x = finger.x;
+      g_controller.swipe_current_x = finger.x;
+    } else if (g_controller.swipe_state == SwipeState::kTracking) {
+      if (finger.id != g_controller.swipe_id) {
+        g_controller.swipe_state = SwipeState::kCancelled;
+      } else {
+        g_controller.swipe_current_x = finger.x;
+      }
+    }
     return SwipeDirection::kNone;
   }
 
-  if (touch.point[0].active && !g_controller.swipe_finger_down) {
-    g_controller.swipe_finger_down = true;
-    g_controller.swipe_start_x = touch.point[0].x;
-    g_controller.swipe_current_x = touch.point[0].x;
-  } else if (touch.point[0].active) {
-    g_controller.swipe_current_x = touch.point[0].x;
-  } else if (!touch.point[0].active && g_controller.swipe_finger_down) {
-    g_controller.swipe_finger_down = false;
+  const SwipeState previous = g_controller.swipe_state;
+  g_controller.swipe_state = SwipeState::kIdle;
+  if (previous == SwipeState::kTracking) {
     const uint16_t start = g_controller.swipe_start_x;
     const uint16_t end   = g_controller.swipe_current_x;
     constexpr uint16_t kLeft  = SWIPE_GESTURE_EDGE_MARGIN;
@@ -918,27 +917,15 @@ void HandleModeSwitch(SwipeDirection direction) {
   const mode::Mode next_mode =
       (direction == SwipeDirection::kPrevious) ? mode::Previous(previous_mode)
                                                : mode::Next(previous_mode);
-  g_controller.active_mode = next_mode;
-
-  g_controller.buttons = 0;
-  g_controller.gyro_mouse_x_remainder_q16 = 0;
-  g_controller.gyro_mouse_y_remainder_q16 = 0;
-#if GYRO_STICK_PROFILE_ENABLE
-  g_controller.gyro_stick_x_pulse_q16 = 0;
-  g_controller.gyro_stick_y_pulse_q16 = 0;
-#endif
-  g_controller.touchpad_clicked = false;
-  g_controller.touchpad_zone = 0;
-
-  if (previous_mode == mode::Mode::kKeyboardMouse) {
-    QueueKeyboardMouseClear();
-  } else if (previous_mode == mode::Mode::kHybrid) {
-    QueueKeyboardMouseClear();
-  }
-  QueueGamepadClear();
-
-  FlushPendingOutputs();
-  sleep_ms(20);
+  // Service only the PC side here: we are inside a host input callback.
+  // Keep processing completions and retrying releases even if an endpoint
+  // was busy when the swipe ended. Never wait indefinitely for the PC.
+  ReleaseInputs();
+  const uint32_t start = time_us_32();
+  do {
+    device_out::Task();
+    FlushPendingOutputs();
+  } while (time_us_32() - start < kModeSwitchReleaseUs);
   mode::PersistAndReboot(next_mode);
 }
 
@@ -1302,6 +1289,17 @@ extern "C" void tud_resume_cb() { ClearRelativeMotion(); }
 extern "C" void tud_mount_cb() {
   ClearRelativeMotion();
   status_hid::ResetDeviceOutput();
+  // A bus reset can discard queued transfers without a failure callback.
+  // Re-send the current state even if the held buttons never change. This
+  // sync is not a new input sample, so don't reuse pre-reset timestamps.
+  if (g_controller.input_live) {
+    g_controller.keyboard_source_input_us = 0;
+    g_controller.mouse_source_input_us = 0;
+    g_controller.gamepad_source_input_us = 0;
+    g_controller.keyboard_pending = device_out::HasKeyboard();
+    g_controller.mouse_pending = device_out::HasMouse();
+    g_controller.gamepad_pending = device_out::HasGamepad();
+  }
 }
 
 extern "C" void tuh_hid_mount_cb(uint8_t dev_addr,
